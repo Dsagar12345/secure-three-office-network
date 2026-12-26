@@ -94,7 +94,10 @@ function setTimeoutFake(action, pause) {
 }
 
 const ipc = strict("IPC", {
-    network: () => strict("Network", {getDevice: (name) => (devices[name] ? devices[name].api : null)}),
+    network: () => {
+        if (settings.forbidden) { throw new Error('IPC Call ERROR: IPC - ExApp or Script Module does not have the necessary privilege for IPC call "network"'); }
+        return strict("Network", {getDevice: (name) => (devices[name] ? devices[name].api : null)});
+    },
     appWindow: () => strict("AppWindow", {
         getActiveWorkspace: () => strict("Workspace", {getLogicalWorkspace: () => strict("LogicalWorkspace", {
             addDevice: (type, model) => makeDevice(type, model).name,

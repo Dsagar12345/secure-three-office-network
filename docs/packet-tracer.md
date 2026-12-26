@@ -20,7 +20,7 @@ One script does it all. It adds the 12 routers and switches and the 10 computers
 
 2. Open Packet Tracer, and save the empty file under a name of your choice (**File > Save As**).
 3. Choose **Extensions > Scripting > Edit File Script Module**. Every file has such a module, and it can start right away. A "New PT Script Module" can't: it has to be exported and added first.
-4. On the **General** tab, scroll down to **Security Privileges** and tick all the boxes. The script needs them to add devices, type commands and save files.
+4. On the **General** tab, scroll all the way down to **Security Privileges** and tick all the boxes. The script needs them to add devices, type commands and save files.
 5. On the **Script Engine** tab, click on `main.js` in the list on the left. If the list is empty, click **+** first. Delete what is in the editor, and paste the script. Its last line is `next();`.
 6. Click **Debug**. The window that opens shows what the script is doing. Then click **Start**.
 7. If a message says that DEL-CORE1 and DEL-CORE2 need a power supply, do this for each of them: click on it, open the **Physical** tab, and drag **AC-POWER-SUPPLY** from the list on the left into an empty slot in the picture of the switch. If you can't click on the switches, close the scripting window first. Then click **Run File** in the scripting window, and the script continues where it stopped.
@@ -59,7 +59,8 @@ On the CLI of a device, sign in as `harpreet` or `nikhil`, then type `enable` an
 
 - **"Run File" is grey.** The script isn't running yet. Click **Start**.
 - **Nothing happens.** Look at the last line in the debug window. If there is none, the script may not be complete: its last line has to be `next();`. A screenshot replaces what is on the clipboard, so copy the script again after you have taken one.
-- **It complains about privileges, or that access was denied.** A box on the General tab isn't ticked.
+- **"... does not have the necessary privilege".** Click **Stop**, tick all the boxes at the bottom of the General tab, and click **Start**. Boxes that you tick while the script is running don't count.
+- **"EVENT_MANAGER is not defined".** Packet Tracer says this about itself when a module starts. It doesn't matter.
 - **"... doesn't know: ..."** A device refused these commands. Every command is in Cisco's list for Packet Tracer 9.2, so check your version under Help > About.
 - **A ping is WRONG.** Run the script again. The VPN and the addresses sometimes need longer than the script waits.
 - **It worked, but not after you opened the file again.** Packet Tracer forgets some settings when it saves, such as the key for the clock on the 2960. Run the script again.

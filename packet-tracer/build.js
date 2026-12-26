@@ -12,8 +12,7 @@ var ROUTER = 0, SWITCH = 1, PC = 8, SERVER = 9, LAYER_3_SWITCH = 16;  // Packet 
 var STRAIGHT = 8100, CROSS = 8101;
 var POWER_SUPPLY = "AC-POWER-SUPPLY";
 
-var net = ipc.network();
-var workspace = ipc.appWindow().getActiveWorkspace().getLogicalWorkspace();
+var net, workspace;
 var problems = [];
 var results = [];
 var turn = (typeof turn === "number" ? turn : 0) + 1;  // counts how often this file has run since "Start"
@@ -336,6 +335,14 @@ function tell(title, text, details) {
 // "Start" runs this file and then calls main(). Timers and events only work from then on, so
 // nothing may happen before. "Run File" runs the file again, but doesn't call main().
 function start() {
+    try {
+        net = ipc.network();
+        workspace = ipc.appWindow().getActiveWorkspace().getLogicalWorkspace();
+    } catch (e) { say(String(e)); }
+    if (!net || !workspace) {
+        say("STOPPED. This script isn't allowed to do anything yet. Click Stop. Tick all boxes at the bottom of the General tab, under Security Privileges. Then click Start.");
+        return;
+    }
     build();
     next();
 }

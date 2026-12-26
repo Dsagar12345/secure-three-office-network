@@ -125,6 +125,11 @@ def test_it_says_what_went_wrong(build):
     assert "WRONG  DEL-ADMIN -> DEL-SRV1: blocked" in details
 
 
+def test_without_privileges_it_says_which_boxes_to_tick(build):
+    result = build(forbidden=True)
+    assert result["devices"] == {} and "Tick all boxes at the bottom of the General tab" in result["log"][-1]
+
+
 def test_it_ends_with_a_result_even_if_it_may_not_save(build):
     title, text, details = build(locked=True)["messages"][-1]
     assert title == "Done, but not everything worked"
