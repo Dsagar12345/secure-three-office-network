@@ -26,7 +26,7 @@ const strict = (name, object) => new Proxy(object, {
 function makeDevice(type, model) {
     const isIos = type === 0 || type === 1 || type === 16;
     const me = {name: model + "-" + Object.keys(devices).length, type, model, ports: {}, power: true, modules: {}, typed: [], saved: null,
-        licensed: false, asked: "", console: "dialog", booted: 0, awake: clock + 100, printed: "", ip: "0.0.0.0", people: [], clients: [], names: {}, dark: model.startsWith("3650")};
+        licensed: false, asked: "", console: "dialog", booted: 0, awake: clock + 100, printed: "", ip: "0.0.0.0", people: [], clients: [], names: {}, services: {}, dark: model.startsWith("3650")};
     const port = (name) => strict("Port", {
         getLink: () => cables.find((c) => (c[0] === me.name && c[1] === name) || (c[2] === me.name && c[3] === name)) || null,
         getIpAddress: () => me.ip,
@@ -80,6 +80,11 @@ function makeDevice(type, model) {
             getOutput: () => me.printed,
         }),
         getProcess: (name) => strict(name, {
+            FtpServer: {setEnabled: (on) => { me.services.FtpServer = on; }},
+            TftpServer: {setEnabled: (on) => { me.services.TftpServer = on; }},
+            NtpServer: {setEnabled: (on) => { me.services.NtpServer = on; }},
+            SmtpServer: {setEnable: (on) => { me.services.SmtpServer = on; }},
+            Pop3Server: {setEnable: (on) => { me.services.Pop3Server = on; }},
             DnsServer: {setEnable: () => {}, addARecordToNameServerDb: (name, ip) => { me.names[name] = ip; return true; }},
             SyslogServer: {setEnable: () => { me.logs = true; }},
             AcsServer: {enableACSServerService: () => {}, addToUserMap: (...a) => { me.people.push(a); return true; }, addToClientMap: (...a) => { me.clients.push(a); return true; }},
@@ -89,7 +94,8 @@ function makeDevice(type, model) {
     return me;
 }
 
-// The console of a router. Whatever doesn't fit gets lost, as in Packet Tracer.
+// The console of a router. Whatever doesn't fit gets lost, as in Packet Tracer. That also happens to
+// a "yes" right after the command for the license, because the question comes a moment later.
 const LICENSE = "license boot module c2900 technology-package securityk9";
 const PROMPTS = {
     "dialog": "Would you like to enter the initial configuration dialog? [yes/no]: ", "press return": "", "user": "Router>", "enable": "Router#",
@@ -116,6 +122,7 @@ function atConsole(me, line) {
         return;
     }
     me.console = (CONSOLE[me.console] || {})[line] || me.console;
+    me.awake = clock + 100;
 }
 
 // What a router has encrypted for each neighbour in its crypto map
@@ -246,6 +253,6 @@ if (settings.byHand) {
 if (settings.expired) { for (const one of Object.values(devices)) { one.licensed = false; } }
 for (let again = 1; again < (settings.runs || 1); again++) { press(settings.button || "Run File"); wait(Infinity); }
 console.log(JSON.stringify({
-    devices: Object.values(devices).map(({name, model, typed, saved, ip, dhcp, gateway, dns, people, clients, names, logs}) => ({name, model, typed, saved, ip, dhcp, gateway, dns, people, clients, names, logs})),
+    devices: Object.values(devices).map(({name, model, typed, saved, ip, dhcp, gateway, dns, people, clients, names, logs, services}) => ({name, model, typed, saved, ip, dhcp, gateway, dns, people, clients, names, logs, services})),
     cables, notes, messages, files, log, removed, minutes: clock / 60000,
 }));

@@ -147,7 +147,8 @@ function configure(plan) {
 
 // The 2911 can only encrypt after somebody has accepted the license for it and restarted it. Packet
 // Tracer only takes that from the console. So the script looks what a router shows there, and types
-// what a person would type.
+// what a person would type. The question comes a moment after the command, and a "yes" that is typed
+// before it gets lost. So there is a pause after every line.
 var LICENSE = "license boot module c2900 technology-package securityk9";
 var locked = [];  // the routers that can't encrypt yet
 var lastTyped = 0;
@@ -236,13 +237,16 @@ function setUpHost(plan) {
 
 function setUpServer(plan) {
     var device = net.getDevice(plan.name);
-    if (!device) { return; }
+    if (!device || !plan.names) { return; }  // the other computers don't have services
     for (var name in plan.names) {
         attempt(plan.name + " doesn't take the name " + name, function () {
             device.getProcess("DnsServer").setEnable(true);
             device.getProcess("DnsServer").addARecordToNameServerDb(name, plan.names[name]);
         });
     }
+    plan.unused.forEach(function (service) {
+        attempt("The " + service.name + " of " + plan.name + " is still on", function () { device.getProcess(service.name)[service.off](false); });
+    });
     if (!plan.people) { return; }
     attempt(plan.name + " can't check sign-ins", function () {
         var radius = device.getProcess("AcsServer");

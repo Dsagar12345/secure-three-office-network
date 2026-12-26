@@ -2,3 +2,4 @@
 # everyone, and Python writes the same docs/checks.md on each computer.
 * text=auto eol=lf
 *.png binary
+*.pkt binary

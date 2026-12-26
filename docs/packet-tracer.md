@@ -1,6 +1,10 @@
-# Building the network in Packet Tracer
+# The network in Packet Tracer
 
-One script does it all. It adds the 12 routers and switches and the 10 computers, connects them, types about 2,500 commands, waits until the network is up, tests it with 102 pings, looks whether the 3 tunnels really encrypt, and saves the config that each device really has.
+[three-offices.pkt](../packet-tracer/three-offices.pkt) is the finished network. Open it with version 9.2, and give it a minute until the dots on the cables are green. The ones that stay orange belong to cables that wait in reserve. For the sign-in of a router or switch, look up a name and its password on DEL-SRV1 under **Services > AAA**. For `enable`, you have to build the network yourself, because the devices only have a hash of that password.
+
+All passwords and keys in this file are public. They were made up for it, so don't use them for anything else.
+
+The rest of this page is about building it yourself, with passwords that only you know. One script does it all. It adds the 12 routers and switches and the 10 computers, connects them, types about 2,500 commands, waits until the network is up, tests it with 102 pings, looks whether the 3 tunnels really encrypt, and saves the config that each device really has.
 
 ## What you need
 
@@ -26,7 +30,8 @@ One script does it all. It adds the 12 routers and switches and the 10 computers
 7. DEL-CORE1 and DEL-CORE2 come without a power supply. The script tries to add one, and shows a message if Packet Tracer doesn't let it. Then do this for each of the two: click on it, open the **Physical** tab, and drag **AC-POWER-SUPPLY** from the list on the left into one of the two empty slots at the back of the switch. If you can't click on the switches, close the scripting window first. Then click **Run File** in the scripting window, and the script continues where it stopped.
 8. Leave Packet Tracer alone until it says "Done". This can take ten minutes or more. Most of it is the pings, because one that is blocked has to wait until its time is up.
 9. At the end, it asks where the configs should go. Take the folder that it suggests, `exported\after`. The last message should say "105 of 105 tests did what they should."
-10. Go back to the **Script Engine** tab, click **Stop**, delete the script from the editor, and save the file. Otherwise the script stays in the file, with all the passwords, and starts again whenever somebody opens it.
+10. Click on DEL-SRV1, open the **Services** tab, choose **SFTP**, and switch it off. Then do the same on WEB. Packet Tracer switches it on in every new server, with `cisco` as the name and the password. The script switches off everything else that nobody uses, but it can't reach this one.
+11. Go back to the **Script Engine** tab, click **Stop**, remove the script from the list on the left, and untick all boxes on the **General** tab. Then save the file. Otherwise the script stays in the file, with all the passwords, and starts again whenever somebody opens it.
 
 You can run the script again at any time. **Start** asks whether to build the network again from nothing. **Run File** goes on with what is there, and types the commands once more.
 
@@ -68,9 +73,11 @@ On the CLI of a device, sign in as `harpreet` or `nikhil`, then type `enable` an
 
 ## How it was tested
 
-On 26 December 2026, the script built the secured network in Packet Tracer 9.2.0 on Windows 11. 105 of 105 tests did what they should, and the audit of the exported configs found no open problem.
+On 26 December 2026, the script built the secured network in Packet Tracer 9.2.0 on Windows 11. 105 of 105 tests did what they should, and the audit of the exported configs found no open problem. Batfish says the same about them as about the files in `configs`: all 41 connections that should work do, and none of the 150 that shouldn't.
+
+The file `three-offices.pkt` comes from this run. Afterwards, only two things were changed in it: the services that nobody uses are off, and the names of the offices have moved. The script now does both by itself, but that part has only run in the stand-in so far.
 
 Packet Tracer needs a person who signs in, so GitHub can't repeat that. The tests there do two other things:
 
-- They run the script in [a stand-in](../tests/fake_packet_tracer.js). It refuses unknown devices, ports and functions, and it has the same quirks that the real program showed in the first run. With the script of that time, it fails at the same 5 pings.
+- They run the script in [a stand-in](../tests/fake_packet_tracer.js) for Packet Tracer. It refuses unknown devices, ports and functions, and it has the same quirks that the real program showed in the first run. With the script of that time, it fails at the same 5 pings.
 - They look up every command in [Cisco's own list](https://tutorials.ptnetacad.net/help/default/commandReference/2900_universal_security_15.1.html) of what Packet Tracer 9.2 knows, for the right model and the right place. A few commands are missing in that list. The real devices took them all.

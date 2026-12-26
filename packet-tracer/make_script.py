@@ -29,6 +29,22 @@ TYPES = {"2911": 0, "2960-24TT": 1, "3650-24PS": 16, "3560-24PS": 16, "PC-PT": 8
 SHARED = ["ospf-key", "ntp-key", "vpn-delhi-mumbai", "vpn-delhi-bengaluru", "vpn-mumbai-bengaluru"]
 OWN = ["enable-secret", "emergency-password", "radius-key"]
 PEOPLE = {"harpreet": "Harpreet Gill, head of IT", "nikhil": "Nikhil Joshi, IT support"}
+# A server in Packet Tracer comes with everything switched on, and FTP lets in whoever types "cisco" twice.
+# The network uses none of these, and this is how a script switches them off. For SFTP, it can't.
+UNUSED = {
+    "FtpServer": "setEnabled",
+    "TftpServer": "setEnabled",
+    "NtpServer": "setEnabled",
+    "SmtpServer": "setEnable",
+    "Pop3Server": "setEnable",
+}
+
+
+def write_private(path, text):
+    """Other people on the same computer can't read this file, because there are passwords in it."""
+    path.touch(0o600)
+    path.chmod(0o600)
+    path.write_text(text, encoding="utf-8")
 
 
 def read_secrets(plan, path=HERE / "secrets.toml"):
@@ -42,7 +58,7 @@ def read_secrets(plan, path=HERE / "secrets.toml"):
     text = "# Made by make_script.py. Git ignores this file.\n"
     for group, names in known.items():
         text += f"\n[{group}]\n" + "".join(f'{name} = "{password}"\n' for name, password in names.items())
-    path.write_text(text, encoding="utf-8")
+    write_private(path, text)
     return known
 
 
@@ -139,6 +155,7 @@ def make(which, passwords, plan):
         }
         if about["model"] == "Server-PT":
             host["names"] = {"www.example.com": plan.hosts["WEB"]["address"]}
+            host["unused"] = [{"name": name, "off": off} for name, off in UNUSED.items()] if which == "after" else []
         if about["zone"] == "servers":
             host["names"]["intranet.corp.internal"] = about["address"]
             host["people"] = [{"name": person, "about": PEOPLE[person], "password": passwords["people"][person]} for person in PEOPLE]
@@ -179,7 +196,7 @@ def main():
     data = json.dumps(make(which, read_secrets(plan), plan), indent=1)
     script = (HERE / "build.js").read_text(encoding="utf-8").replace("var PLAN = {};", f"var PLAN = {data};")
     target = HERE / f"build-{which}.js"
-    target.write_text(script, encoding="utf-8")
+    write_private(target, script)
     print(f"Wrote {target.relative_to(HERE.parent)}. What to do with it: docs/packet-tracer.md")
     if which == "after":
         print("The passwords are in packet-tracer/secrets.toml.")

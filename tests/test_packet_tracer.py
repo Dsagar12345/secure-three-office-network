@@ -118,6 +118,14 @@ def test_the_server_knows_every_device(build, passwords):
     assert {"10.0.12.2", "10.0.23.1", "10.0.13.2", "10.0.23.2", "10.1.0.1", "10.1.0.5", "10.1.30.2", "10.1.30.3"} <= set(keys)
 
 
+@pytest.mark.parametrize("server", ["DEL-SRV1", "WEB"])
+def test_services_that_nobody_uses_are_off(build, server):
+    """Packet Tracer switches everything on in a new server, and FTP takes "cisco" as the name and the password."""
+    off = dict.fromkeys(["FtpServer", "TftpServer", "NtpServer", "SmtpServer", "Pop3Server"], False)
+    assert build()["devices"][server]["services"] == off
+    assert build("before")["devices"][server]["services"] == {}  # the weak network has them as they come
+
+
 @pytest.mark.parametrize("blind", [False, True])
 def test_without_power_it_says_what_to_do_and_then_goes_on(build, blind):
     """Even if it can't see the power supply that somebody has put in."""

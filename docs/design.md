@@ -23,7 +23,8 @@ The second number says which office it is, and the third one what the network is
 | --- | --- |
 | Read what goes from office to office | Three tunnels, encrypted with AES-256. Each pair of offices has a key of its own. If a tunnel breaks, its traffic is thrown away instead of going out in plain text. |
 | Look around as a guest | The first gateway only lets guests to the internet, and not to any address of ours. |
-| Take over the server and go on from there | The server may only answer. It can't start a connection to anything. |
+| Take over the server | Staff only reach its web page and DNS. Services that nobody uses are off, such as FTP. |
+| Go on from the server | It may only answer. It can't start a connection to anything. |
 | Plug a laptop into a free socket | Ports that nobody uses are off, and in a VLAN that leads nowhere. |
 | Unplug a computer and take its place | The port remembers the first computer and drops everything from another one (port security). |
 | Hand out wrong addresses | Only the cable to the router may do that (DHCP snooping). |
@@ -68,5 +69,6 @@ Packet Tracer doesn't know everything that real ones do.
 | Two separate cables between the switches of a branch, and one of them only waits | Both bundled with LACP, and `ip dhcp snooping trust` on the bundle |
 | OSPF and the clock signed with MD5 | SHA-256 |
 | Lists that can't remember who has asked, so they let in everything that looks like an answer | A firewall that remembers it |
+| Only IPv4 | Computers also speak IPv6, even if nobody has set it up. So a laptop could offer itself as the IPv6 router. `ipv6 nd raguard` on the ports stops that. |
 | One server for the intranet, sign-ins and logs | One for each, and a second one for the sign-ins |
 | One line to the internet for each office | Two, from different providers |

@@ -6,6 +6,8 @@ packet-tracer/secrets.toml
 packet-tracer/build-*.js
 exported/
 *.pkt
+# This one, too, but its passwords open nothing else.
+!packet-tracer/three-offices.pkt
 
 # Reports
 /report.html
