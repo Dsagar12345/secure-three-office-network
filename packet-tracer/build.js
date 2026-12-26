@@ -1,0 +1,318 @@
+// Builds the network in Cisco Packet Tracer, tests it with pings, and saves the configs that the
+// devices really run. make_script.py puts the devices, cables and configs into the line below.
+// docs/packet-tracer.md says how to run it.
+//
+// It can run as often as you like: what is already there stays. Every step goes on if something
+// fails, and the message at the end says what did. Packet Tracer only knows JavaScript from 2009.
+
+var PLAN = {};
+
+var ROUTER = 0, SWITCH = 1, PC = 8, SERVER = 9, LAYER_3_SWITCH = 16;  // Packet Tracer's numbers
+var STRAIGHT = 8100, CROSS = 8101;
+var POWER_SUPPLY = "AC-POWER-SUPPLY";
+
+var net = ipc.network();
+var workspace = ipc.appWindow().getActiveWorkspace().getLogicalWorkspace();
+var problems = [];
+var results = [];
+
+function say(text) {
+    try { dprint(text + "\n"); } catch (e) { /* only shows in the debug window */ }
+}
+
+function attempt(what, action) {
+    var reason = "";
+    try {
+        if (action() !== false) { return true; }
+    } catch (e) {
+        reason = ": " + e;
+    }
+    problems.push(what + reason);
+    say("PROBLEM " + what + reason);
+    return false;
+}
+
+// --- Devices and cables ---
+
+function addDevice(plan) {
+    if (net.getDevice(plan.name)) { return; }
+    attempt(plan.name + " can't be added", function () {
+        var device = net.getDevice(workspace.addDevice(plan.type, plan.model, plan.x, plan.y));
+        if (!device) { return false; }
+        device.setName(plan.name);
+        if (plan.config) { device.skipBoot(); }
+    });
+}
+
+function hasPowerSupply(device) {
+    var root = device.getRootModule();
+    for (var i = 0; i < root.getModuleCount(); i++) {
+        try {
+            if (root.getModuleAt(i).getDescriptor().getModel() === POWER_SUPPLY) { return true; }
+        } catch (e) { /* an empty slot */ }
+    }
+    return false;
+}
+
+// A 3650 comes without a power supply. Which slot it belongs in isn't written down anywhere, so
+// this tries all of them. If none works, people have to drag it in, and the script says how.
+function addPowerSupply(plan) {
+    var device = net.getDevice(plan.name);
+    if (!device || hasPowerSupply(device)) { return true; }
+    var root = device.getRootModule();
+    for (var i = 0; i < root.getSlotCount(); i++) {
+        try { root.addModuleAt(POWER_SUPPLY, i); } catch (e) { /* the wrong slot */ }
+        if (hasPowerSupply(device)) { break; }
+        try { device.addModule(String(i), 4, POWER_SUPPLY); } catch (e) { /* the wrong slot */ }
+        if (hasPowerSupply(device)) { break; }
+    }
+    if (!hasPowerSupply(device)) { return false; }
+    device.setPower(true);
+    device.skipBoot();
+    return true;
+}
+
+function hasCable(plan) {
+    var port = net.getDevice(plan.from) && net.getDevice(plan.from).getPort(plan.fromPort);
+    return !!(port && port.getLink());
+}
+
+function addCable(plan) {
+    if (hasCable(plan)) { return; }
+    attempt("The cable from " + plan.from + " " + plan.fromPort + " to " + plan.to + " " + plan.toPort + " can't be added", function () {
+        return workspace.createLink(plan.from, plan.fromPort, plan.to, plan.toPort, plan.cross ? CROSS : STRAIGHT);
+    });
+}
+
+// --- Configs ---
+
+// Types one command. "mode" is where: "enable", "global", or "" for wherever we are.
+function type(device, command, mode) {
+    var answer = device.enterCommand(command, mode);
+    var status = answer.first !== undefined ? answer.first : answer[0];
+    var output = String(answer.second !== undefined ? answer.second : answer[1]);
+    return {ok: Number(status) === 0 && output.indexOf("% Invalid") < 0, output: output};
+}
+
+// The 2911 can only encrypt after somebody has accepted the license for it and restarted it.
+var LICENSE = "license boot module c2900 technology-package securityk9";
+
+function canEncrypt(device) {
+    return type(device, "crypto isakmp policy 10", "global").ok;
+}
+
+function restart(device) {
+    device.setPower(false);
+    device.setPower(true);
+    device.skipBoot();
+}
+
+function unlockVpn(plan) {
+    var device = net.getDevice(plan.name);
+    if (!device || canEncrypt(device)) { return; }
+    attempt(plan.name + " doesn't accept the license for the VPN", function () {
+        type(device, LICENSE, "global");
+        type(device, "yes", "");
+        type(device, "write memory", "enable");
+        restart(device);
+        if (canEncrypt(device)) { return true; }
+        // The same again on the console, as a person would do it.
+        var line = device.getCommandLine();
+        line.enterCommand("");
+        if (String(line.getPrompt()).indexOf("yes/no") >= 0) { line.enterCommand("no"); }
+        ["", "enable", "configure terminal", LICENSE, "yes", "end", "write memory", ""].forEach(function (text) { line.enterCommand(text); });
+        restart(device);
+        return canEncrypt(device);
+    });
+}
+
+function configure(plan) {
+    var device = net.getDevice(plan.name);
+    if (!device) { return; }
+    device.skipBoot();
+    type(device, "!", "global");
+    var refused = [];
+    for (var i = 0; i < plan.config.length; i++) {
+        var line = plan.config[i];
+        var answer = type(device, line, line.charAt(0) === " " ? "" : "global");
+        if (answer.output.indexOf("[yes/no]") >= 0) { type(device, "no", ""); }  // it asks whether to replace the old SSH key
+        line = line.replace(/^ +/, "");
+        if (!answer.ok && refused.indexOf(line) < 0) { refused.push(line); }
+    }
+    type(device, "write memory", "enable");
+    say(plan.name + " is set up");
+    if (refused.length) {
+        problems.push(plan.name + " doesn't know: " + refused.slice(0, 3).join(" | ") + (refused.length > 3 ? " and " + (refused.length - 3) + " more" : ""));
+        say("PROBLEM " + plan.name + " doesn't know: " + refused.join(" | "));
+    }
+}
+
+// --- Computers ---
+
+function setUpHost(plan) {
+    var device = net.getDevice(plan.name);
+    if (!device) { return; }
+    attempt(plan.name + " can't be set up", function () {
+        if (plan.dhcp) {
+            device.setDhcpFlag(false);
+            device.setDhcpFlag(true);
+            return;
+        }
+        var port = device.getPort("FastEthernet0");
+        port.setIpSubnetMask(plan.address, "255.255.255.0");
+        port.setDefaultGateway(plan.gateway);
+        port.setDnsServerIp(plan.dns);
+    });
+}
+
+function setUpServer(plan) {
+    var device = net.getDevice(plan.name);
+    if (!device) { return; }
+    for (var name in plan.names) {
+        attempt(plan.name + " doesn't take the name " + name, function () {
+            device.getProcess("DnsServer").setEnable(true);
+            device.getProcess("DnsServer").addARecordToNameServerDb(name, plan.names[name]);
+        });
+    }
+    if (!plan.people) { return; }
+    attempt(plan.name + " can't check sign-ins", function () {
+        var radius = device.getProcess("AcsServer");
+        radius.enableACSServerService(true);
+        plan.people.forEach(function (one) { radius.addToUserMap(one.name, one.about, one.password); });
+        plan.clients.forEach(function (one) { radius.addToClientMap(one.address, 1, one.name, one.key); });
+    });
+    attempt(plan.name + " doesn't collect logs", function () { device.getProcess("SyslogServer").setEnable(true); });
+}
+
+function hasAddress(plan) {
+    return String(net.getDevice(plan.name).getPort("FastEthernet0").getIpAddress()).indexOf(plan.network) === 0;
+}
+
+// --- Tests ---
+
+// The command prompt of a computer keeps what it has printed, also from earlier runs of this script.
+function printed(test) {
+    return String(net.getDevice(test.from).getCommandLine().getOutput()).split("Pinging " + test.address + " ");
+}
+
+function ping(test) {
+    test.before = printed(test).length;
+    net.getDevice(test.from).getCommandLine().enterCommand("ping " + test.address);
+}
+
+// How many of the four pings were answered, or -1 while it is still trying.
+function answered(test) {
+    var parts = printed(test);
+    var found = parts.length > test.before && parts[parts.length - 1].match(/Received = (\d)/);
+    return found ? Number(found[1]) : -1;
+}
+
+// --- Everything, one step after the other, with pauses in which Packet Tracer can work ---
+
+var todo = [];
+
+function then(step, pause) {
+    todo.push({run: step, pause: pause || 20});
+}
+
+function next() {
+    var step = todo.shift();
+    if (!step) { return; }
+    attempt("A step failed", step.run);
+    setTimeout(next, step.pause);
+}
+
+// Spanning tree, OSPF and the VPN need a minute or two. The button for that jumps 30 seconds.
+function letTimePass(times) {
+    for (var i = 0; i < times; i++) {
+        then(function () { ipc.appWindow().getRealtimeToolbar().fastForwardTime(); }, 700);
+    }
+}
+
+function build() {
+    var isNew = !hasCable(PLAN.cables[0]);
+    var switches = PLAN.devices.filter(function (d) { return d.model.indexOf("3650") === 0; });
+    PLAN.devices.concat(PLAN.hosts).forEach(function (d) { then(function () { addDevice(d); }); });
+    then(function () {
+        var dark = switches.filter(function (d) { return !addPowerSupply(d); });
+        if (!dark.length) { return; }
+        todo = [];  // without power, nothing else makes sense
+        var names = dark.map(function (d) { return d.name; }).join(" and ");
+        tell("One step for you", names + " need" + (dark.length === 1 ? "s" : "") + " a power supply.",
+            "For each: click on it, open the Physical tab, and drag " + POWER_SUPPLY + " from the list on the left into an empty slot in the picture of the switch. Then run this script again. It continues here.");
+    });
+    PLAN.cables.forEach(function (c) { then(function () { addCable(c); }); });
+    if (isNew) { PLAN.notes.forEach(function (n) { then(function () { workspace.addNote(n.x, n.y, 1, n.text); }); }); }
+    PLAN.devices.forEach(function (d) { if (d.vpn) { then(function () { unlockVpn(d); }, 300); } });
+    PLAN.devices.forEach(function (d) { then(function () { configure(d); }, 100); });
+    PLAN.hosts.forEach(function (h) { then(function () { setUpServer(h); }); });
+    PLAN.hosts.forEach(function (h) { if (!h.dhcp) { then(function () { setUpHost(h); }); } });
+    letTimePass(4);
+    // Last, because the switches only trust addresses that they have seen being handed out.
+    var clients = PLAN.hosts.filter(function (h) { return h.dhcp; });
+    clients.forEach(function (h) { then(function () { setUpHost(h); }, 1500); });
+    letTimePass(2);
+    clients.forEach(function (h) { then(function () { if (!hasAddress(h)) { setUpHost(h); } }, 1500); });
+    letTimePass(2);
+    then(function () {
+        clients.forEach(function (h) { if (!hasAddress(h)) { problems.push(h.name + " got no address"); } });
+        test(PLAN.tests.slice());
+    });
+}
+
+// Each computer can only run one ping at a time, so each round has one test for each of them.
+function test(waiting) {
+    if (!waiting.length) { save(); return; }
+    var busy = {}, round = [], later = [];
+    waiting.forEach(function (t) {
+        if (busy[t.from]) { later.push(t); } else { busy[t.from] = true; round.push(t); }
+    });
+    round.forEach(function (t) { attempt("No ping from " + t.from, function () { ping(t); }); });
+    var started = new Date().getTime();
+    (function look() {
+        var open = round.filter(function (t) { return answered(t) < 0; });
+        if (open.length && new Date().getTime() - started < 60000) { setTimeout(look, 500); return; }
+        round.forEach(function (t) {
+            var works = answered(t) > 0;
+            // The first packets are often lost while the VPN comes up, so what should work gets a second try.
+            if (t.works && !works && !t.again) { t.again = true; later.push(t); return; }
+            results.push((works === t.works ? "ok     " : "WRONG  ") + t.from + " -> " + t.to + (works ? ": works" : ": blocked"));
+            say(results[results.length - 1]);
+        });
+        test(later);
+    })();
+}
+
+// After "write memory", the startup config is the complete running config.
+function save() {
+    var folder = ipc.systemFileManager().getSelectedDirectory("Where should the configs of the devices go?", PLAN.folder);
+    if (folder) {
+        PLAN.devices.filter(function (d) { return d.ours; }).forEach(function (d) {
+            attempt("The config of " + d.name + " wasn't saved", function () {
+                type(net.getDevice(d.name), "write memory", "enable");
+                var lines = net.getDevice(d.name).getStartupFile();
+                var text = [];
+                for (var i = 0; i < lines.length; i++) { text.push(lines[i]); }
+                return text.length > 20 && ipc.systemFileManager().writePlainTextToFile(folder + "/" + d.name + ".txt", text.join("\n") + "\n");
+            });
+        });
+        ipc.systemFileManager().writePlainTextToFile(folder + "/tests.log", results.concat(problems).join("\n") + "\n");
+    }
+    var wrong = results.filter(function (r) { return r.indexOf("WRONG") === 0; });
+    tell(problems.length || wrong.length ? "Done, but not everything worked" : "Done",
+        (results.length - wrong.length) + " of " + results.length + " pings did what they should. " + (problems.length ? problems.length + " problems." : ""),
+        wrong.concat(problems).slice(0, 12).join("\n") + (folder ? "\nThe configs are in " + folder : ""));
+}
+
+function tell(title, text, details) {
+    say(title + ". " + text + " " + details);
+    try {
+        ipc.appWindow().showMessageBox(title, text, details, 1, 0x400, 0x400, 0x400);
+    } catch (e) { /* the debug window has it, too */ }
+}
+
+function main() {}  // Packet Tracer calls this when the module starts. Nothing is left to do.
+function cleanUp() {}
+
+build();
+next();
