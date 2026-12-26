@@ -22,6 +22,8 @@ Delhi, Mumbai and Bengaluru have 11 routers and switches together. Three tunnels
 
 ![The network in Cisco Packet Tracer: three routers, eight switches and the provider, and the computers of staff, guests and the administrator](docs/packet-tracer.png)
 
+This is [three-offices.pkt](packet-tracer/three-offices.pkt), 25 seconds after opening it. The orange dots at the computers turn green a little later. The ones between the switches stay, because those cables wait in reserve.
+
 Delhi has two core switches, and two cables from each switch to the next. If one of them breaks, everybody can go on working. [docs/design.md](docs/design.md) shows the addresses, which attack each setting stops, and what happens when something breaks.
 
 ## Results

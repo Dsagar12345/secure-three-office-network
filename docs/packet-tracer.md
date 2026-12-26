@@ -75,7 +75,7 @@ On the CLI of a device, sign in as `harpreet` or `nikhil`, then type `enable` an
 
 On 26 December 2026, the script built the secured network in Packet Tracer 9.2.0 on Windows 11. 105 of 105 tests did what they should, and the audit of the exported configs found no open problem. Batfish says the same about them as about the files in `configs`: all 41 connections that should work do, and none of the 150 that shouldn't.
 
-The file `three-offices.pkt` comes from this run. Afterwards, only two things were changed in it: the services that nobody uses are off, and the names of the offices have moved. The script now does both by itself, but that part has only run in the stand-in so far.
+The file `three-offices.pkt` comes from this run. Afterwards, the services that nobody uses were switched off in it, the names of the offices were moved, and what was left of the script was removed. The picture in the [README](../README.md) shows this file in Packet Tracer. The script now switches off the services and moves the names by itself, but that part has only run in the stand-in so far.
 
 Packet Tracer needs a person who signs in, so GitHub can't repeat that. The tests there do two other things:
 
