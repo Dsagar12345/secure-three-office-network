@@ -122,6 +122,17 @@ def test_it_says_what_went_wrong(build):
     assert "WRONG  DEL-ADMIN -> DEL-SRV1: blocked" in details
 
 
+def test_it_ends_with_a_result_even_if_it_may_not_save(build):
+    title, text, details = build(locked=True)["messages"][-1]
+    assert title == "Done, but not everything worked"
+    assert text.startswith("102 of 102 pings") and "The configs can't be saved: Error: Access denied" in details
+
+
+def test_the_debug_window_shows_how_far_it_is(build):
+    steps = [line[:6] for line in build()["log"] if re.match(r"\d of 5", line)]
+    assert steps == ["1 of 5", "2 of 5", "3 of 5", "4 of 5", "5 of 5"]
+
+
 def test_passwords_are_long_random_and_never_the_same(passwords):
     every = [password for group in passwords.values() for password in group.values()]
     assert len(every) == len(set(every)) == 2 + 5 + 3 * 11

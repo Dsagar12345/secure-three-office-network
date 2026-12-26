@@ -3,7 +3,7 @@
 //
 //     node fake_packet_tracer.js build-after.js '{"power": "never"}'
 //
-// It prints what happened as JSON.
+// It prints what happened as JSON. As in Packet Tracer, "Start" runs the file and then main().
 "use strict";
 const fs = require("fs");
 const vm = require("vm");
@@ -100,7 +100,7 @@ const ipc = strict("IPC", {
         showMessageBox: (title, text, details, ...rest) => { if (rest.length !== 4) { throw new Error("arguments"); } messages.push([title, text, details]); return 0x400; },
     }),
     systemFileManager: () => strict("SystemFileManager", {
-        getSelectedDirectory: () => (settings.cancel ? "" : "C:/exported"),
+        getSelectedDirectory: () => { if (settings.locked) { throw new Error("Access denied"); } return settings.cancel ? "" : "C:/exported"; },
         writePlainTextToFile: (name, text) => { files[name] = text; return true; },
     }),
 });
@@ -110,6 +110,7 @@ function run() {
     vm.runInContext(source, box);
     plan = box.PLAN;
     for (const host of plan.hosts) { if (devices[host.name]) { devices[host.name].wire = host.address; } }
+    box.main();
     while (timers.length) {
         timers.sort((a, b) => a.at - b.at || a.order - b.order);
         const timer = timers.shift();

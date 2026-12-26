@@ -3,7 +3,8 @@
 // docs/packet-tracer.md says how to run it.
 //
 // It can run as often as you like: what is already there stays. Every step goes on if something
-// fails, and the message at the end says what did. Packet Tracer only knows JavaScript from 2009.
+// fails, and the message at the end says what did. The debug window shows how far it is.
+// Packet Tracer only knows JavaScript from 2009.
 
 var PLAN = {};
 
@@ -215,6 +216,10 @@ function then(step, pause) {
     todo.push({run: step, pause: pause || 20});
 }
 
+function announce(what) {
+    then(function () { say(what); });
+}
+
 function next() {
     var step = todo.shift();
     if (!step) { return; }
@@ -232,6 +237,7 @@ function letTimePass(times) {
 function build() {
     var isNew = !hasCable(PLAN.cables[0]);
     var switches = PLAN.devices.filter(function (d) { return d.model.indexOf("3650") === 0; });
+    announce("1 of 5: adding " + PLAN.devices.length + " routers and switches and " + PLAN.hosts.length + " computers, and connecting them");
     PLAN.devices.concat(PLAN.hosts).forEach(function (d) { then(function () { addDevice(d); }); });
     then(function () {
         var dark = switches.filter(function (d) { return !addPowerSupply(d); });
@@ -239,14 +245,17 @@ function build() {
         todo = [];  // without power, nothing else makes sense
         var names = dark.map(function (d) { return d.name; }).join(" and ");
         tell("One step for you", names + " need" + (dark.length === 1 ? "s" : "") + " a power supply.",
-            "For each: click on it, open the Physical tab, and drag " + POWER_SUPPLY + " from the list on the left into an empty slot in the picture of the switch. Then run this script again. It continues here.");
+            "For each: click on it, open the Physical tab, and drag " + POWER_SUPPLY + " from the list on the left into an empty slot in the picture of the switch. Then click Run File in the scripting window. The script continues here.");
     });
     PLAN.cables.forEach(function (c) { then(function () { addCable(c); }); });
     if (isNew) { PLAN.notes.forEach(function (n) { then(function () { workspace.addNote(n.x, n.y, 1, n.text); }); }); }
+    announce("2 of 5: accepting the license for the VPN, and restarting the routers");
     PLAN.devices.forEach(function (d) { if (d.vpn) { then(function () { unlockVpn(d); }, 300); } });
+    announce("3 of 5: typing in the configs");
     PLAN.devices.forEach(function (d) { then(function () { configure(d); }, 100); });
     PLAN.hosts.forEach(function (h) { then(function () { setUpServer(h); }); });
     PLAN.hosts.forEach(function (h) { if (!h.dhcp) { then(function () { setUpHost(h); }); } });
+    announce("4 of 5: waiting until the devices have found each other");
     letTimePass(4);
     // Last, because the switches only trust addresses that they have seen being handed out.
     var clients = PLAN.hosts.filter(function (h) { return h.dhcp; });
@@ -255,7 +264,8 @@ function build() {
     clients.forEach(function (h) { then(function () { if (!hasAddress(h)) { setUpHost(h); } }, 1500); });
     letTimePass(2);
     then(function () {
-        clients.forEach(function (h) { if (!hasAddress(h)) { problems.push(h.name + " got no address"); } });
+        clients.forEach(function (h) { if (!hasAddress(h)) { problems.push(h.name + " got no address"); say("PROBLEM " + h.name + " got no address"); } });
+        say("5 of 5: testing with " + PLAN.tests.length + " pings. This takes the longest");
         test(PLAN.tests.slice());
     });
 }
@@ -285,7 +295,10 @@ function test(waiting) {
 
 // After "write memory", the startup config is the complete running config.
 function save() {
-    var folder = ipc.systemFileManager().getSelectedDirectory("Where should the configs of the devices go?", PLAN.folder);
+    var folder = "";
+    attempt("The configs can't be saved", function () {
+        folder = ipc.systemFileManager().getSelectedDirectory("Where should the configs of the devices go?", PLAN.folder);
+    });
     if (folder) {
         PLAN.devices.filter(function (d) { return d.ours; }).forEach(function (d) {
             attempt("The config of " + d.name + " wasn't saved", function () {
@@ -296,7 +309,9 @@ function save() {
                 return text.length > 20 && ipc.systemFileManager().writePlainTextToFile(folder + "/" + d.name + ".txt", text.join("\n") + "\n");
             });
         });
-        ipc.systemFileManager().writePlainTextToFile(folder + "/tests.log", results.concat(problems).join("\n") + "\n");
+        attempt("tests.log wasn't saved", function () {
+            return ipc.systemFileManager().writePlainTextToFile(folder + "/tests.log", results.concat(problems).join("\n") + "\n");
+        });
     }
     var wrong = results.filter(function (r) { return r.indexOf("WRONG") === 0; });
     tell(problems.length || wrong.length ? "Done, but not everything worked" : "Done",

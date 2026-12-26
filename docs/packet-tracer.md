@@ -18,15 +18,15 @@ One script does it all. It adds the 12 routers and switches and the 10 computers
 
    `after` is the secured network, and `before` is the weak one. Without Windows, open the file in an editor and copy everything.
 
-2. Open Packet Tracer with an empty file. Choose **Extensions > Scripting > New PT Script Module**.
-3. On the **General** tab, type any name, and tick all the boxes under **Security Privileges**. The script needs them to add devices, type commands and save files.
-4. On the **Script Engine** tab, delete what is in the editor and paste the script.
-5. Click **Debug**. The window that opens shows what the script is doing.
-6. Click **Run File**.
-7. If a message says that DEL-CORE1 and DEL-CORE2 need a power supply, do this for each of them: click on it, open the **Physical** tab, and drag **AC-POWER-SUPPLY** from the list on the left into an empty slot in the picture of the switch. Then click **Run File** again, and the script continues where it stopped.
+2. Open Packet Tracer, and save the empty file under a name of your choice (**File > Save As**).
+3. Choose **Extensions > Scripting > Edit File Script Module**. Every file has such a module, and it can start right away. A "New PT Script Module" can't: it has to be exported and added first.
+4. On the **General** tab, scroll down to **Security Privileges** and tick all the boxes. The script needs them to add devices, type commands and save files.
+5. On the **Script Engine** tab, click on `main.js` in the list on the left. If the list is empty, click **+** first. Delete what is in the editor, and paste the script. Its last line is `next();`.
+6. Click **Debug**. The window that opens shows what the script is doing. Then click **Start**.
+7. If a message says that DEL-CORE1 and DEL-CORE2 need a power supply, do this for each of them: click on it, open the **Physical** tab, and drag **AC-POWER-SUPPLY** from the list on the left into an empty slot in the picture of the switch. If you can't click on the switches, close the scripting window first. Then click **Run File** in the scripting window, and the script continues where it stopped.
 8. Leave Packet Tracer alone until it says "Done". This can take ten minutes or more. Most of it is the pings, because one that is blocked has to wait until its time is up.
 9. At the end, it asks where the configs should go. Take the folder that it suggests, `exported\after`. The last message should say "102 of 102 pings did what they should."
-10. Save the network under **File > Save As**. When you close Packet Tracer, it may ask whether to save the script module, too. You don't need it.
+10. Go back to the **Script Engine** tab, click **Stop**, delete the script from the editor, and save the file. Otherwise the script stays in the file, with all the passwords, and starts again whenever somebody opens it.
 
 You can run the script again at any time. What is already there stays, and the commands are typed once more.
 
@@ -57,7 +57,8 @@ On the CLI of a device, sign in as `harpreet` or `nikhil`, then type `enable` an
 
 ## If something goes wrong
 
-- **Nothing happens.** Look at the last line in the debug window. If there is none, the script may not be complete: its last line has to be `next();`.
+- **"Run File" is grey.** The script isn't running yet. Click **Start**.
+- **Nothing happens.** Look at the last line in the debug window. If there is none, the script may not be complete: its last line has to be `next();`. A screenshot replaces what is on the clipboard, so copy the script again after you have taken one.
 - **It complains about privileges, or that access was denied.** A box on the General tab isn't ticked.
 - **"... doesn't know: ..."** A device refused these commands. Every command is in Cisco's list for Packet Tracer 9.2, so check your version under Help > About.
 - **A ping is WRONG.** Run the script again. The VPN and the addresses sometimes need longer than the script waits.
