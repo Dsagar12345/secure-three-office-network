@@ -1,0 +1,77 @@
+# The plan of the network: what is connected to what, what each VLAN is for, and who may
+# reach what. The audit, the tests, the map and the Packet Tracer script all read this file.
+
+[vlans]
+1 = "default"        # where every port of a new switch is
+10 = "staff"
+20 = "guests"
+30 = "servers"       # only in Delhi
+98 = "cores"         # only between the two core switches
+99 = "management"    # the switches themselves, and the administrators
+998 = "native"       # trunks put frames without a VLAN here, and nothing else uses it
+999 = "parking"      # ports that nobody uses
+
+# Who may start a connection to what. Whatever isn't listed is not allowed. "inside" is everything
+# of ours, except the computers of guests.
+[access]
+staff = ["staff", "web", "dns", "internet"]
+guests = ["internet"]
+servers = []
+management = ["inside", "internet"]
+outside = ["internet"]
+
+# Three offices. "address" is where the administrators sign in, and "at" is the position on the
+# map and in Packet Tracer.
+[devices]
+DEL-R1 = { model = "2911", office = "Delhi", address = "10.1.255.1", at = [750, 170] }
+DEL-CORE1 = { model = "3650-24PS", office = "Delhi", address = "10.1.99.2", at = [620, 275] }
+DEL-CORE2 = { model = "3650-24PS", office = "Delhi", address = "10.1.99.3", at = [880, 275] }
+DEL-SW1 = { model = "2960-24TT", office = "Delhi", address = "10.1.99.11", at = [620, 390] }
+DEL-SW2 = { model = "2960-24TT", office = "Delhi", address = "10.1.99.12", at = [880, 390] }
+MUM-R1 = { model = "2911", office = "Mumbai", address = "10.2.99.1", at = [235, 170] }
+MUM-SW1 = { model = "2960-24TT", office = "Mumbai", address = "10.2.99.11", at = [120, 300] }
+MUM-SW2 = { model = "2960-24TT", office = "Mumbai", address = "10.2.99.12", at = [350, 300] }
+BLR-R1 = { model = "2911", office = "Bengaluru", address = "10.3.99.1", at = [1275, 170] }
+BLR-SW1 = { model = "2960-24TT", office = "Bengaluru", address = "10.3.99.11", at = [1160, 300] }
+BLR-SW2 = { model = "2960-24TT", office = "Bengaluru", address = "10.3.99.12", at = [1390, 300] }
+
+# Not ours: the provider's router. Nobody audits it, but the tests need it.
+ISP = { model = "3560-24PS", office = "", at = [750, 50] }
+
+# Computers with "dhcp" get their address from their office's router. The address here is the
+# first one that it hands out.
+[hosts]
+DEL-STAFF = { model = "PC-PT", zone = "staff", port = "DEL-SW1 FastEthernet0/1", address = "10.1.10.21", dhcp = true, at = [560, 500], about = "Asha Verma, Accounts" }
+DEL-GUEST = { model = "PC-PT", zone = "guests", port = "DEL-SW1 FastEthernet0/2", address = "10.1.20.21", dhcp = true, at = [695, 500], about = "A visitor in Delhi" }
+DEL-SRV1 = { model = "Server-PT", zone = "servers", port = "DEL-SW2 FastEthernet0/1", address = "10.1.30.10", at = [815, 500], about = "Intranet, DNS, logs and sign-ins" }
+DEL-ADMIN = { model = "PC-PT", zone = "management", port = "DEL-SW2 FastEthernet0/2", address = "10.1.99.50", at = [940, 500], about = "Harpreet Gill, head of IT" }
+MUM-STAFF = { model = "PC-PT", zone = "staff", port = "MUM-SW1 FastEthernet0/1", address = "10.2.10.21", dhcp = true, at = [120, 420], about = "Karan Malhotra, Sales" }
+MUM-GUEST = { model = "PC-PT", zone = "guests", port = "MUM-SW2 FastEthernet0/1", address = "10.2.20.21", dhcp = true, at = [350, 420], about = "A visitor in Mumbai" }
+BLR-STAFF = { model = "PC-PT", zone = "staff", port = "BLR-SW1 FastEthernet0/1", address = "10.3.10.21", dhcp = true, at = [1160, 420], about = "Divya Rao, Purchase" }
+BLR-GUEST = { model = "PC-PT", zone = "guests", port = "BLR-SW2 FastEthernet0/1", address = "10.3.20.21", dhcp = true, at = [1390, 420], about = "A visitor in Bengaluru" }
+WEB = { model = "Server-PT", zone = "internet", port = "ISP FastEthernet0/23", address = "198.51.100.10", at = [560, 50], about = "Any website, and a public DNS server" }
+OUTSIDE = { model = "PC-PT", zone = "outside", port = "ISP FastEthernet0/24", address = "198.51.100.66", at = [940, 50], about = "Anybody on the internet" }
+
+[cables]
+links = [
+    ["DEL-R1 GigabitEthernet0/2", "ISP FastEthernet0/1"],
+    ["MUM-R1 GigabitEthernet0/2", "ISP FastEthernet0/2"],
+    ["BLR-R1 GigabitEthernet0/2", "ISP FastEthernet0/3"],
+
+    ["DEL-R1 GigabitEthernet0/0", "DEL-CORE1 GigabitEthernet1/0/1"],
+    ["DEL-R1 GigabitEthernet0/1", "DEL-CORE2 GigabitEthernet1/0/1"],
+    ["DEL-CORE1 GigabitEthernet1/0/23", "DEL-CORE2 GigabitEthernet1/0/23"],
+    ["DEL-CORE1 GigabitEthernet1/0/24", "DEL-CORE2 GigabitEthernet1/0/24"],
+    ["DEL-CORE1 GigabitEthernet1/0/2", "DEL-SW1 GigabitEthernet0/1"],
+    ["DEL-CORE2 GigabitEthernet1/0/2", "DEL-SW1 GigabitEthernet0/2"],
+    ["DEL-CORE1 GigabitEthernet1/0/3", "DEL-SW2 GigabitEthernet0/1"],
+    ["DEL-CORE2 GigabitEthernet1/0/3", "DEL-SW2 GigabitEthernet0/2"],
+
+    ["MUM-R1 GigabitEthernet0/0", "MUM-SW1 GigabitEthernet0/1"],
+    ["MUM-SW1 FastEthernet0/23", "MUM-SW2 FastEthernet0/23"],
+    ["MUM-SW1 FastEthernet0/24", "MUM-SW2 FastEthernet0/24"],
+
+    ["BLR-R1 GigabitEthernet0/0", "BLR-SW1 GigabitEthernet0/1"],
+    ["BLR-SW1 FastEthernet0/23", "BLR-SW2 FastEthernet0/23"],
+    ["BLR-SW1 FastEthernet0/24", "BLR-SW2 FastEthernet0/24"],
+]

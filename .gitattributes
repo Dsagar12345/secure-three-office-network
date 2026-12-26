@@ -1,0 +1,4 @@
+# Linux line endings everywhere, also when Git runs on Windows. So the files are the same for
+# everyone, and Python writes the same docs/checks.md on each computer.
+* text=auto eol=lf
+*.png binary
