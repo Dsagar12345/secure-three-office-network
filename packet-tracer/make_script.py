@@ -149,7 +149,7 @@ def make(which, passwords, plan):
         for one, two in [*plan.links, *((tuple(host["port"].split(" ")), (name, "FastEthernet0")) for name, host in plan.hosts.items())]
     ]
     notes = [
-        {"x": device["at"][0] - 20, "y": device["at"][1] - 70, "text": device["office"]}
+        {"x": device["at"][0] - 120, "y": device["at"][1] - 5, "text": device["office"]}
         for name, device in plan.devices.items()
         if name.endswith("-R1")
     ]
