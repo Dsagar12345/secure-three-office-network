@@ -53,6 +53,7 @@ The second number says which office it is, and the third one what the network is
 - **Why are the lists at the first gateway?** What isn't allowed is dropped before it has crossed anything. And each list only has to know one group of people.
 - **Why are the routers' public addresses in the lists?** The same router has an address inside and one outside. A rule that only blocks the inside address leaves the other door open.
 - **Why does Mumbai's list have one more rule for DHCP?** After half of the time, a computer asks for its address again, but now directly at the router. In Mumbai and Bengaluru, the router is also the gateway, so the list lets that through. In Delhi, the router is behind the core switches, and the list drops it. A little later, the computer asks everyone instead, and that works.
+- **Why aren't the two cables between Mumbai's switches bundled?** They were. But a switch with DHCP snooping only lets addresses in through ports that it trusts, and Packet Tracer can't trust a bundle. So in the first real run, guests in Mumbai and Bengaluru got no address. Now one cable carries everything, and spanning tree keeps the other one in reserve. The core switches in Delhi don't check addresses, so their cables are still bundled.
 - **Why does the clock have a key?** With a wrong clock, the logs of two devices can't be compared. Without a key, anyone could set it.
 
 ## What I would do on real devices
@@ -64,6 +65,7 @@ Packet Tracer doesn't know everything that real ones do.
 | VPN with SHA-1 and Diffie-Hellman group 5 | IKEv2 with SHA-256 and group 19 or higher |
 | Passwords stored as MD5 | `enable algorithm-type scrypt secret`, and the same for the accounts |
 | Port security, which believes an address that can be copied | 802.1X, where each computer has to sign in |
+| Two separate cables between the switches of a branch, and one of them only waits | Both bundled with LACP, and `ip dhcp snooping trust` on the bundle |
 | OSPF and the clock signed with MD5 | SHA-256 |
 | Lists that can't remember who has asked, so they let in everything that looks like an answer | A firewall that remembers it |
 | One server for the intranet, sign-ins and logs | One for each, and a second one for the sign-ins |

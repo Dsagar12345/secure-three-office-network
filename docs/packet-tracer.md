@@ -1,6 +1,6 @@
 # Building the network in Packet Tracer
 
-One script does it all. It adds the 12 routers and switches and the 10 computers, connects them, types about 2,600 commands, waits until the network is up, tests it with 102 pings, and saves the config that each device really has.
+One script does it all. It adds the 12 routers and switches and the 10 computers, connects them, types about 2,500 commands, waits until the network is up, tests it with 102 pings, looks whether the 3 tunnels really encrypt, and saves the config that each device really has.
 
 ## What you need
 
@@ -25,10 +25,10 @@ One script does it all. It adds the 12 routers and switches and the 10 computers
 6. Click **Debug**. The window that opens shows what the script is doing. Then click **Start**.
 7. DEL-CORE1 and DEL-CORE2 come without a power supply. The script tries to add one, and shows a message if Packet Tracer doesn't let it. Then do this for each of the two: click on it, open the **Physical** tab, and drag **AC-POWER-SUPPLY** from the list on the left into one of the two empty slots at the back of the switch. If you can't click on the switches, close the scripting window first. Then click **Run File** in the scripting window, and the script continues where it stopped.
 8. Leave Packet Tracer alone until it says "Done". This can take ten minutes or more. Most of it is the pings, because one that is blocked has to wait until its time is up.
-9. At the end, it asks where the configs should go. Take the folder that it suggests, `exported\after`. The last message should say "102 of 102 pings did what they should."
+9. At the end, it asks where the configs should go. Take the folder that it suggests, `exported\after`. The last message should say "105 of 105 tests did what they should."
 10. Go back to the **Script Engine** tab, click **Stop**, delete the script from the editor, and save the file. Otherwise the script stays in the file, with all the passwords, and starts again whenever somebody opens it.
 
-You can run the script again at any time. What is already there stays, and the commands are typed once more.
+You can run the script again at any time. **Start** asks whether to build the network again from nothing. **Run File** goes on with what is there, and types the commands once more.
 
 ## Check what the devices really have
 
@@ -58,13 +58,19 @@ On the CLI of a device, sign in as `harpreet` or `nikhil`, then type `enable` an
 ## If something goes wrong
 
 - **"Run File" is grey.** The script isn't running yet. Click **Start**.
-- **Nothing happens.** Look at the last line in the debug window. If there is none, the script may not be complete: its last line has to be `next();`. A screenshot replaces what is on the clipboard, so copy the script again after you have taken one.
+- **Nothing happens.** Look at the last line in the debug window. If there is none, the script may not be complete: its last line has to be `if (turn > 1) { start(); }`. A screenshot replaces what is on the clipboard, so copy the script again after you have taken one.
 - **"... does not have the necessary privilege".** Click **Stop**, tick all the boxes at the bottom of the General tab, and click **Start**. Boxes that you tick while the script is running don't count.
 - **"EVENT_MANAGER is not defined".** Packet Tracer says this about itself when a module starts. It doesn't matter.
+- **"... can't encrypt yet".** The script types the license for the VPN at the console of each router. If that doesn't work, the message says what to type by hand.
 - **"... doesn't know: ..."** A device refused these commands. Every command is in Cisco's list for Packet Tracer 9.2, so check your version under Help > About.
 - **A ping is WRONG.** Run the script again. The VPN and the addresses sometimes need longer than the script waits.
 - **It worked, but not after you opened the file again.** Packet Tracer forgets some settings when it saves, such as the key for the clock on the 2960. Run the script again.
 
-## How it is tested without Packet Tracer
+## How it was tested
 
-Packet Tracer needs a person who signs in, so GitHub can't run it. The tests do two other things. They run the script in [a stand-in](../tests/fake_packet_tracer.js) that refuses unknown devices, ports and functions. And they look up every command in [Cisco's own list](https://tutorials.ptnetacad.net/help/default/commandReference/2900_universal_security_15.1.html) of what Packet Tracer 9.2 knows, for the right model and the right place. Some commands that Cisco's list leaves out are taken from configs that others have exported from Packet Tracer.
+On 26 December 2026, the script built the secured network in Packet Tracer on Windows 11. 105 of 105 tests did what they should, and the audit of the exported configs found no open problem.
+
+Packet Tracer needs a person who signs in, so GitHub can't repeat that. The tests there do two other things:
+
+- They run the script in [a stand-in](../tests/fake_packet_tracer.js). It refuses unknown devices, ports and functions, and it has the same quirks that the real program showed in the first run. With the script of that time, it fails at the same 5 pings.
+- They look up every command in [Cisco's own list](https://tutorials.ptnetacad.net/help/default/commandReference/2900_universal_security_15.1.html) of what Packet Tracer 9.2 knows, for the right model and the right place. A few commands are missing in that list. The real devices took them all.

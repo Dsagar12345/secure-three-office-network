@@ -13,6 +13,11 @@ devices = ["*"]
 reason = "Packet Tracer stores passwords as MD5. The passwords are long and random, so nobody can guess them."
 
 [[exception]]
+check = "aux"
+devices = ["*"]
+reason = "Packet Tracer shows this port in every config, but doesn't keep \"transport input none\" for it. Nothing is connected to it. On a real router, switch it off."
+
+[[exception]]
 check = "password-guessing"
 devices = ["DEL-SW1", "DEL-SW2", "MUM-SW1", "MUM-SW2", "BLR-SW1", "BLR-SW2"]
 reason = "The 2960 in Packet Tracer doesn't know \"login block-for\". Only the administrators can reach its sign-in."

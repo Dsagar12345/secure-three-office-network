@@ -20,7 +20,9 @@ import tomllib
 HERE = pathlib.Path(__file__).parent
 sys.path.insert(0, str(HERE.parent))
 
+from engine import report  # noqa: E402
 from engine.config import Config, without_ranges  # noqa: E402
+from engine.network import read_network  # noqa: E402
 from engine.plan import Plan  # noqa: E402
 
 TYPES = {"2911": 0, "2960-24TT": 1, "3650-24PS": 16, "3560-24PS": 16, "PC-PT": 8, "Server-PT": 9}
@@ -82,6 +84,16 @@ def pings(plan, which):
                 for name, address in (("DEL-R1", "203.0.113.2"), ("MUM-R1", "203.0.113.6"), ("BLR-R1", "203.0.113.10"))
             ]
     return tests
+
+
+def tunnels(plan, which):
+    """The tunnels between the offices, and whether their packets should be encrypted."""
+    network = read_network(HERE.parent / "configs" / which, plan)
+    found = report.tunnels(network)
+    for tunnel in found:
+        ends = [port.find(r"tunnel destination (\S+)") for port in network.devices[tunnel["from"]].interfaces.values()]
+        tunnel["peer"] = next(end[1] for end in ends if end and network.addresses[end[1]][0].name == tunnel["to"])
+    return found
 
 
 def make(which, passwords, plan):
@@ -149,6 +161,8 @@ def make(which, passwords, plan):
         "cables": cables,
         "notes": notes,
         "tests": pings(plan, which),
+        "tunnels": tunnels(plan, which),
+        "passwords": [password for group in passwords.values() for password in group.values()],
         "folder": folder.resolve().as_posix(),
     }
 

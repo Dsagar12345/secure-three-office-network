@@ -11,12 +11,13 @@ var PLAN = {};
 var ROUTER = 0, SWITCH = 1, PC = 8, SERVER = 9, LAYER_3_SWITCH = 16;  // Packet Tracer's numbers
 var STRAIGHT = 8100, CROSS = 8101;
 var POWER_SUPPLY = "AC-POWER-SUPPLY", POWER_SLOT = 4;
+var OK = 0x400, YES = 0x4000, NO = 0x10000, CANCEL = 0x400000;  // the buttons of a message
 
 var net, workspace;
 var problems = [];
 var results = [];
 var turn = (typeof turn === "number" ? turn : 0) + 1;  // counts how often this file has run since "Start"
-var askedForPower = typeof askedForPower === "boolean" && askedForPower;  // "Run File" keeps this, too
+var asked = typeof asked === "object" && asked || {};  // what it has asked people to do. "Run File" keeps this, too
 
 function say(text) {
     try { dprint(text + "\n"); } catch (e) { /* only shows in the debug window */ }
@@ -34,7 +35,17 @@ function attempt(what, action) {
     return false;
 }
 
+// If the script can't do something, a person has to do it, and then clicks "Run File". It only asks once.
+function askFor(what, text, details) {
+    if (asked[what]) { say("Still: " + text + " The script goes on anyway"); return; }
+    asked[what] = true;
+    todo = [];
+    tell("One step for you", text, details + " click Run File in the scripting window. The script continues here.");
+}
+
 // --- Devices and cables ---
+
+var added = {};  // the devices that are new, so there is no config in them yet
 
 function addDevice(plan) {
     if (net.getDevice(plan.name)) { return; }
@@ -43,6 +54,7 @@ function addDevice(plan) {
         if (!device) { return false; }
         device.setName(plan.name);
         if (plan.config) { device.skipBoot(); }
+        added[plan.name] = true;
     });
 }
 
@@ -104,36 +116,10 @@ function type(device, command, mode) {
     return {ok: Number(status) === 0 && output.indexOf("% Invalid") < 0, output: output};
 }
 
-// The 2911 can only encrypt after somebody has accepted the license for it and restarted it.
-var LICENSE = "license boot module c2900 technology-package securityk9";
-
-function canEncrypt(device) {
-    return type(device, "crypto isakmp policy 10", "global").ok;
-}
-
-function restart(device) {
-    device.setPower(false);
-    device.setPower(true);
-    device.skipBoot();
-}
-
-function unlockVpn(plan) {
-    var device = net.getDevice(plan.name);
-    if (!device || canEncrypt(device)) { return; }
-    attempt(plan.name + " doesn't accept the license for the VPN", function () {
-        type(device, LICENSE, "global");
-        type(device, "yes", "");
-        type(device, "write memory", "enable");
-        restart(device);
-        if (canEncrypt(device)) { return true; }
-        // The same again on the console, as a person would do it.
-        var line = device.getCommandLine();
-        line.enterCommand("");
-        if (String(line.getPrompt()).indexOf("yes/no") >= 0) { line.enterCommand("no"); }
-        ["", "enable", "configure terminal", LICENSE, "yes", "end", "write memory", ""].forEach(function (text) { line.enterCommand(text); });
-        restart(device);
-        return canEncrypt(device);
-    });
+// Messages end up in log files and screenshots.
+function hidePasswords(text) {
+    PLAN.passwords.forEach(function (password) { text = text.split(password).join("***"); });
+    return text;
 }
 
 function configure(plan) {
@@ -146,7 +132,7 @@ function configure(plan) {
         var line = plan.config[i];
         var answer = type(device, line, line.charAt(0) === " " ? "" : "global");
         if (answer.output.indexOf("[yes/no]") >= 0) { type(device, "no", ""); }  // it asks whether to replace the old SSH key
-        line = line.replace(/^ +/, "");
+        line = hidePasswords(line.replace(/^ +/, ""));
         if (!answer.ok && refused.indexOf(line) < 0) { refused.push(line); }
     }
     type(device, "write memory", "enable");
@@ -155,6 +141,79 @@ function configure(plan) {
         problems.push(plan.name + " doesn't know: " + refused.slice(0, 3).join(" | ") + (refused.length > 3 ? " and " + (refused.length - 3) + " more" : ""));
         say("PROBLEM " + plan.name + " doesn't know: " + refused.join(" | "));
     }
+}
+
+// --- The license for the VPN ---
+
+// The 2911 can only encrypt after somebody has accepted the license for it and restarted it. Packet
+// Tracer only takes that from the console. So the script looks what a router shows there, and types
+// what a person would type.
+var LICENSE = "license boot module c2900 technology-package securityk9";
+var locked = [];  // the routers that can't encrypt yet
+var lastTyped = 0;
+
+function canEncrypt(name) {
+    return type(net.getDevice(name), "crypto isakmp policy 10", "global").ok;
+}
+
+// A router with a config asks who is there. So if one is still locked, a new one takes its place.
+function findLocked(routers) {
+    routers.forEach(function (d) {
+        if (!net.getDevice(d.name) || canEncrypt(d.name)) { return; }
+        locked.push({name: d.name, plan: d});
+        if (!added[d.name]) { workspace.removeDevice(d.name); }
+    });
+}
+
+function nextLine(router, shows) {
+    if (shows.indexOf("[yes/no]") >= 0) {
+        if (!router.asked) { return "no"; }  // whether to set it up with a dialog
+        router.accepted = true;
+        return "yes";
+    }
+    if (shows.indexOf("[confirm]") >= 0) { router.restarts = true; return ""; }
+    if (shows.indexOf("(config") >= 0) {
+        if (router.accepted) { return "end"; }
+        router.asked = true;
+        return LICENSE;
+    }
+    if (/>\s*$/.test(shows)) { return "enable"; }
+    if (/#\s*$/.test(shows)) {
+        if (!router.accepted) { return "configure terminal"; }
+        if (router.saved) { return "reload"; }
+        router.saved = true;
+        return "write memory";
+    }
+    return "";  // "Press RETURN to get started"
+}
+
+function unlock() {
+    var waiting = locked.filter(function (r) { return !r.restarts; });
+    waiting.forEach(function (r) {
+        var line = net.getDevice(r.name).getCommandLine();
+        line.enterCommand(nextLine(r, String(line.getPrompt())));
+        lastTyped = new Date().getTime();
+    });
+    return !waiting.length;
+}
+
+function isBooting(plan) {
+    var device = net.getDevice(plan.name);
+    return !!device && device.isBooting();
+}
+
+// It takes a moment until a router begins to restart.
+function haveRestarted() {
+    return !locked.length || new Date().getTime() - lastTyped > 5000 && !locked.some(isBooting);
+}
+
+function checkLicense() {
+    locked = locked.filter(function (r) { net.getDevice(r.name).skipBoot(); return !canEncrypt(r.name); });
+    if (!locked.length) { return; }
+    locked.forEach(function (r) { say("The console of " + r.name + ": ..." + String(net.getDevice(r.name).getCommandLine().getOutput()).slice(-500)); });
+    askFor("license", names(locked) + " can't encrypt yet.",
+        "For each: click on it, open the CLI tab, and press Enter. If it asks a question, answer no. Then type these lines, with Enter after each: enable, configure terminal, " +
+        LICENSE + ", yes, end, write memory, reload. Press Enter once more. When all have restarted,");
 }
 
 // --- Computers ---
@@ -194,8 +253,12 @@ function setUpServer(plan) {
     attempt(plan.name + " doesn't collect logs", function () { device.getProcess("SyslogServer").setEnable(true); });
 }
 
+function addressOf(plan) {
+    return String(net.getDevice(plan.name).getPort("FastEthernet0").getIpAddress());
+}
+
 function hasAddress(plan) {
-    return String(net.getDevice(plan.name).getPort("FastEthernet0").getIpAddress()).indexOf(plan.network) === 0;
+    return addressOf(plan).indexOf(plan.network) === 0;
 }
 
 // --- Tests ---
@@ -225,6 +288,14 @@ function then(step, pause) {
     todo.push({run: step, pause: pause || 20});
 }
 
+// The same step again and again until it returns true, but not forever.
+function until(step, tries, pause) {
+    then(function again() {
+        tries -= 1;
+        if (!step() && tries) { todo.unshift({run: again, pause: pause}); }
+    }, pause);
+}
+
 function announce(what) {
     then(function () { say(what); });
 }
@@ -249,26 +320,33 @@ function letTimePass(times) {
     }
 }
 
-function build() {
+function names(plans) {
+    return plans.map(function (d) { return d.name; }).join(" and ");
+}
+
+function build(old) {
     var isNew = !hasCable(PLAN.cables[0]);  // the names of the offices come right before the first cable
-    var switches = PLAN.devices.filter(function (d) { return d.model.indexOf("3650") === 0; });
-    announce("1 of 5: adding " + PLAN.devices.length + " routers and switches and " + PLAN.hosts.length + " computers, and connecting them");
+    var routers = PLAN.devices.filter(function (d) { return d.vpn; });
+    old.forEach(function (d) { then(function () { workspace.removeDevice(d.name); }); });
+    then(function () {}, 1000);
+    announce("1 of 5: adding " + PLAN.devices.length + " routers and switches and " + PLAN.hosts.length + " computers");
     PLAN.devices.concat(PLAN.hosts).forEach(function (d) { then(function () { addDevice(d); }); });
     then(function () {
-        var dark = switches.filter(function (d) { return !addPowerSupply(d); });
+        var dark = PLAN.devices.filter(function (d) { return d.model.indexOf("3650") === 0 && !addPowerSupply(d); });
         if (!dark.length) { return; }
-        var names = dark.map(function (d) { return d.name; }).join(" and ");
-        if (askedForPower) { say("The script sees no power supply in " + names + ", and goes on anyway"); return; }
-        askedForPower = true;
-        todo = [];  // without power, nothing else makes sense
-        tell("One step for you", names + " need" + (dark.length === 1 ? "s" : "") + " a power supply.",
-            "For each: click on it, open the Physical tab, and drag " + POWER_SUPPLY + " from the list on the left into an empty slot at the back of the switch. After that, or if it already has one, click Run File in the scripting window. The script continues here.");
+        askFor("power", names(dark) + " need" + (dark.length === 1 ? "s" : "") + " a power supply.",
+            "For each: click on it, open the Physical tab, and drag " + POWER_SUPPLY + " from the list on the left into an empty slot at the back of the switch. After that, or if it already has one,");
     });
+    announce("2 of 5: accepting the license for the VPN, and restarting the routers");
+    until(function () { return !routers.some(isBooting); }, 90, 1000);
+    then(function () { findLocked(routers); }, 1000);
+    then(function () { locked.forEach(function (r) { addDevice(r.plan); }); }, 1000);
+    until(unlock, 60, 500);
+    until(haveRestarted, 90, 1000);
+    then(checkLicense);
+    announce("3 of 5: connecting them, and typing in the configs");
     if (isNew) { PLAN.notes.forEach(function (n) { then(function () { workspace.addNote(n.x, n.y, 1, n.text); }); }); }
     PLAN.cables.forEach(function (c) { then(function () { addCable(c); }); });
-    announce("2 of 5: accepting the license for the VPN, and restarting the routers");
-    PLAN.devices.forEach(function (d) { if (d.vpn) { then(function () { unlockVpn(d); }, 300); } });
-    announce("3 of 5: typing in the configs");
     PLAN.devices.forEach(function (d) { then(function () { configure(d); }, 100); });
     PLAN.hosts.forEach(function (h) { then(function () { setUpServer(h); }); });
     PLAN.hosts.forEach(function (h) { if (!h.dhcp) { then(function () { setUpHost(h); }); } });
@@ -281,15 +359,37 @@ function build() {
     clients.forEach(function (h) { then(function () { if (!hasAddress(h)) { setUpHost(h); } }, 1500); });
     letTimePass(2);
     then(function () {
-        clients.forEach(function (h) { if (!hasAddress(h)) { problems.push(h.name + " got no address"); say("PROBLEM " + h.name + " got no address"); } });
+        clients.forEach(function (h) {
+            if (!hasAddress(h)) { problems.push(h.name + " got no address"); say("PROBLEM " + h.name + " got no address"); return; }
+            // With two routers that pass on the question, a computer can get another address than the first one.
+            PLAN.tests.forEach(function (t) { if (t.to === h.name) { t.address = addressOf(h); } });
+        });
         say("5 of 5: testing with " + PLAN.tests.length + " pings. This takes the longest");
         test(PLAN.tests.slice());
     });
 }
 
+function report(right, text) {
+    results.push((right ? "ok     " : "WRONG  ") + text);
+    say(results[results.length - 1]);
+}
+
+// A tunnel also works without encryption, so a ping can't tell. The router counts what it has encrypted.
+function lookInto(tunnel) {
+    var device = net.getDevice(tunnel.from);
+    type(device, "terminal length 0", "enable");
+    var parts = type(device, "show crypto ipsec sa", "enable").output.split("current_peer ");
+    var encrypts = parts.some(function (part) { return part.split(/\s/)[0] === tunnel.peer && /#pkts encaps: *[1-9]/.test(part); });
+    report(encrypts === tunnel.encrypted, "The tunnel from " + tunnel.from + " to " + tunnel.to + (encrypts ? ": encrypted" : ": NOT encrypted"));
+}
+
 // Each computer can only run one ping at a time, so each round has one test for each of them.
 function test(waiting) {
-    if (!waiting.length) { save(); return; }
+    if (!waiting.length) {
+        PLAN.tunnels.forEach(function (t) { attempt("Can't look into the tunnel from " + t.from + " to " + t.to, function () { lookInto(t); }); });
+        save();
+        return;
+    }
     var busy = {}, round = [], later = [];
     waiting.forEach(function (t) {
         if (busy[t.from]) { later.push(t); } else { busy[t.from] = true; round.push(t); }
@@ -303,8 +403,7 @@ function test(waiting) {
             var works = answered(t) > 0;
             // The first packets are often lost while the VPN comes up, so what should work gets a second try.
             if (t.works && !works && !t.again) { t.again = true; later.push(t); return; }
-            results.push((works === t.works ? "ok     " : "WRONG  ") + t.from + " -> " + t.to + (works ? ": works" : ": blocked"));
-            say(results[results.length - 1]);
+            report(works === t.works, t.from + " -> " + t.to + (works ? ": works" : ": blocked"));
         });
         test(later);
     })();
@@ -332,14 +431,14 @@ function save() {
     }
     var wrong = results.filter(function (r) { return r.indexOf("WRONG") === 0; });
     tell(problems.length || wrong.length ? "Done, but not everything worked" : "Done",
-        (results.length - wrong.length) + " of " + results.length + " pings did what they should. " + (problems.length ? problems.length + " problems." : ""),
+        (results.length - wrong.length) + " of " + results.length + " tests did what they should. " + (problems.length ? problems.length + " problems." : ""),
         wrong.concat(problems).slice(0, 12).join("\n") + (folder ? "\nThe configs are in " + folder : ""));
 }
 
 function tell(title, text, details) {
     say(title + ". " + text + " " + details);
     try {
-        ipc.appWindow().showMessageBox(title, text, details, 1, 0x400, 0x400, 0x400);
+        ipc.appWindow().showMessageBox(title, text, details, 1, OK, OK, OK);
     } catch (e) { /* the debug window has it, too */ }
 }
 
@@ -354,8 +453,24 @@ function start() {
         say("STOPPED. This script isn't allowed to do anything yet. Click Stop. Tick all boxes at the bottom of the General tab, under Security Privileges. Then click Start.");
         return;
     }
-    build();
+    var old = PLAN.devices.concat(PLAN.hosts).filter(function (d) { return net.getDevice(d.name); });
+    if (turn === 1 && old.length) {
+        var choice = askAbout(old);
+        if (choice === CANCEL) { return; }
+        if (choice !== YES) { old = []; }
+    } else {
+        old = [];
+    }
+    build(old);
     next();
+}
+
+// "Start" can find a network that is already there. "Run File" always goes on with what is there.
+function askAbout(old) {
+    try {
+        return Number(ipc.appWindow().showMessageBox("There is already a network in this file", "Remove it, and build it again from nothing?",
+            "Yes removes " + old.length + " devices and everything that is in them. No keeps them, and types all commands once more.", 4, YES | NO | CANCEL, YES, CANCEL));
+    } catch (e) { return NO; }
 }
 
 function main() {
