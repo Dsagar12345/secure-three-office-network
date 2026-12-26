@@ -51,13 +51,13 @@ Some repairs have a gap, such as `<key>`, for something that only a person can c
 
 - **Half a protection looks like a whole one.** 35 problems in the weak network are settings that somebody typed in, but that do nothing. Guests have an access list, but it is on the way out instead of in. The list for the internet has a typo in its name, so the router lets everything through. DHCP snooping is on, but for no VLAN. Whoever only looks whether the setting is there finds it, and moves on.
 - **The spare can hide a hole.** In Delhi, two switches share the job of the gateway, and only the first one has a list for guests. As long as it works, nobody notices. When it fails, guests reach the server.
-- **A VPN that works isn't always encrypted.** In the weak network, Mumbai and Bengaluru reach each other without any trouble. But nobody has added that tunnel to the encryption, so everything in it crosses the internet in plain text. Then the same happened to me. In the first run in Packet Tracer, the routers refused the license for encryption, and all three offices still reached each other. Every ping looked fine. The script found it in the configs that the routers had saved.
+- **A VPN that works isn't always encrypted.** In the weak network, Mumbai and Bengaluru reach each other without any trouble. But nobody has added that tunnel to the encryption, so everything in it crosses the internet in plain text. Then the same happened to me. In the first run in Packet Tracer, the routers refused the license for encryption, and all three offices still reached each other. Every ping between them looked fine. The script found it in the configs that the routers had saved.
 - **A protection can lock out the wrong people.** In the same run, guests in two offices got no address. Their switch only lets addresses in through cables that it trusts, but two cables were bundled, and Packet Tracer can't trust a bundle. Neither the script nor Batfish had warned me. Now the script has a check for it.
 - **"Blocked" can also mean that nobody is there.** The run also pinged an address in Delhi that no computer had. A test that expects no answer is always happy with that. Now it asks each computer for its real address first.
 - **A repair can break something else.** Trunks shouldn't use VLAN 1, so the script changes that. An earlier version changed only the switch and not the router at the other end, and nobody could manage the switches of two offices any more. Each repair was right when tested alone. It only showed when a test typed in all of them.
 - **An audit only sees what it looks at.** The script reads routers and switches. So nobody noticed that the server in Delhi also had FTP, TFTP and mail switched on, and that FTP let in whoever types `cisco` twice. In Packet Tracer, every new server comes like that. Only administrators could reach it, but nobody needed it. Now it's off.
 - **The auditor needs an audit, too.** A line as common as `username admin password admin` stopped the script. If two switches were both called "Switch", it only checked one of them, and said nothing. This came out when I read my own code like an attacker, and damaged configs at random, thousands of times. Now the tests damage some after every change, and the report says what it has left out.
-- **Weak passwords are normal in labs.** The script also ran on the configs of 530 devices from 23 public Packet Tracer projects. 215 of them have a password, and on 111 of these, it guessed one.
+- **Weak passwords are normal in labs.** The script also ran on the configs of 533 devices from 23 public Packet Tracer projects. 217 of them have a password, and on 113 of these, it guessed one.
 
 ## How do I know that it's right?
 
@@ -65,7 +65,7 @@ Some repairs have a gap, such as `<key>`, for something that only a person can c
 - **The access lists.** The script calculates what a list allows, for all packets at once. On 1,000 random lists with 7,718 rules, it gives the same 300,000 answers as Batfish, and finds the same 1,533 rules that never do anything.
 - **The whole network.** The script names every one of the 116 forbidden connections that Batfish finds.
 - **What it would miss.** The tests delete each of the 515 lines that protect the secured network, one at a time. The script notices every time.
-- **False alarms.** Of its 6,968 findings in the public projects, 100 were picked at random and compared with the config. 99 were right. The wrong one comes from Packet Tracer, which [leaves out a line](docs/checks.md#packet-tracers-own-mistakes) when it prints the config of a layer-3 switch.
+- **False alarms.** Of its almost 7,000 findings in the public projects, 100 were picked at random and compared with the config. 99 were right. The wrong one comes from Packet Tracer, which [leaves out a line](docs/checks.md#packet-tracers-own-mistakes) when it prints the config of a layer-3 switch.
 
 ## Run it
 
@@ -96,7 +96,9 @@ On GitHub, they run after every change. If a change opens a hole in the secured 
 ### If something goes wrong
 
 - **"No module named tomllib".** Python is older than 3.11. `python --version` shows which one you have.
-- **It says that something is missing, but the device has it.** Save the config again with `terminal length 0` first, so that the device prints everything. For Packet Tracer, see [its own mistakes](docs/checks.md#packet-tracers-own-mistakes).
+- **It didn't understand some lines.** They have probably lost the spaces in front of them, for example in an email. Or somebody has typed them, such as `int gi0/1`. Save again what `show running-config` prints.
+- **The config stops without "end".** Then the copy isn't complete. Type `terminal length 0` first, so that the device prints everything at once.
+- **It says that something is missing, but the device has it.** In Packet Tracer, see [its own mistakes](docs/checks.md#packet-tracers-own-mistakes).
 
 ## What is in the repo
 

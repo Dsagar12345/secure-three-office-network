@@ -14,7 +14,7 @@ What each check looks for, why it matters, what can fool it and what it misses. 
 
 **It doesn't repeat passwords.** It says which password it could read or guess, but not what it is. In the report, passwords in lines from the config are replaced with `********`.
 
-**It says what it hasn't looked at.** That can be a line that it doesn't understand, a file without a hostname, a device that is in the plan but has no config, or IPv6. The report names all of them under the number of problems, because otherwise "0 problems" would mean nothing.
+**It says what it hasn't looked at.** That can be a line that it doesn't understand or that has lost the space in front of it, a config that stops in the middle, a file without a hostname, a device that is in the plan but has no config, or IPv6. The report names all of them under the number of problems, because otherwise "0 problems" would mean nothing.
 
 ## Who may reach what
 

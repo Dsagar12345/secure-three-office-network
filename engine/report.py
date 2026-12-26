@@ -71,10 +71,25 @@ def gaps(network):
     for device in network.devices.values():
         lost = device.left_out + [line for access_list in device.lists.values() for line in access_list.not_understood]
         if lost:
+            first = f"line {lost[0].number}"
             found.append(
-                f"The script didn't understand {counted(len(lost), 'line')} on {device.name} and left {'them' if len(lost) > 1 else 'it'} out, "
-                f"such as line {lost[0].number}: {textwrap.shorten(hide(lost[0].text), 80)}"
+                f"On {device.name}, the script didn't understand "
+                + (f"{len(lost)} lines and left them out, such as {first}" if len(lost) > 1 else f"{first} and left it out")
+                + f": {textwrap.shorten(hide(lost[0].text), 80)}"
             )
+        if device.next_device:
+            found.append(
+                f"In the file of {device.name}, another device begins in line {device.next_device.number}: "
+                f"{device.next_device.text.split()[1]}. The script left it out. Save each device in a file of its own."
+            )
+    other = [name for name, device in network.devices.items() if device.has(r"(ASA|PIX) Version|feature \S")]
+    if other:
+        found.append(f"{listed(other)} use{'s' * (len(other) == 1)} something else than Cisco IOS, so the script gets a lot of it wrong.")
+    if cut_off := [name for name, device in network.devices.items() if not (device.has("end$") or device.next_device or name in other)]:
+        found.append(
+            f"The config{'s' * (len(cut_off) > 1)} of {listed(cut_off)} stop{'s' * (len(cut_off) == 1)} "
+            'without "end", so the last part may be missing.'
+        )
     both = [
         name for name, device in network.devices.items() if any(port.has("ipv6 (address|enable)") for port in device.interfaces.values())
     ]

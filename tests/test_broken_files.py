@@ -63,12 +63,20 @@ def look_at(folder, plan=None):
         (ROUTER + "banner motd #hello\nsnmp-server community public RW", "banner motd #hello"),
         (ROUTER + "crypto isakmp key x7HqPq9 address 203.0.113.999", "crypto isakmp key ******** address 203.0.113.999"),
         (ROUTER + "ip access-list extended A\n permit ip any any " + "log " * 500, "permit ip any any log log log"),
+        (ROUTER + "ip access-list extended A\npermit ip any any\n deny ip any any", "permit ip any any"),
+        (SWITCH + "interface FastEthernet0/11\nswitchport mode trunk", "switchport mode trunk"),
+        (SWITCH + " snmp-server community public RW", "snmp-server community ********"),
+        (SWITCH + "int fa0/11\n switchport mode trunk", "int fa0/11"),
+        (SWITCH + "Interface FastEthernet0/11\n switchport mode trunk", "Interface FastEthernet0/11"),
+        (SWITCH + "interface FastEthernet0/11\n sw mode access", "sw mode access"),
+        (ROUTER + "interface GigabitEthernet0/1\n ip add 10.1.2.1 255.255.255.0", "ip add 10.1.2.1 255.255.255.0"),
+        (ROUTER + "interface GigabitEthernet0/1\n no shut", "no shut"),
     ],
 )
 def test_it_names_a_line_that_it_left_out(tmp_path, text, line):
     (tmp_path / "x.cfg").write_text(text, encoding="utf-8")
     for said in (look_at(tmp_path)[2], (tmp_path / "report.html").read_text(encoding="utf-8")):
-        assert "didn't understand 1 line on" in said and line in said
+        assert f"left it out: {line}" in said
 
 
 def test_it_says_what_else_is_missing(tmp_path):
@@ -82,6 +90,78 @@ def test_it_says_what_else_is_missing(tmp_path):
     assert "R1 is not in the plan" in said
     assert "R1 also uses IPv6. The script only looks at IPv4." in said
     assert 'The script left out notes.txt, because there is no line with "hostname".' in said
+
+
+@pytest.mark.parametrize("which", ["before", "after"])
+def test_it_names_every_line_in_the_wrong_place(which):
+    """A line that has lost its space, or has one too many, could hide a problem. The others still have to belong together."""
+    harmless = "no ip domain-lookup|ip domain-name|ip default-gateway|no ip dhcp snooping information|banner|hostname"
+    for path in (HERE / "configs" / which).glob("*.cfg"):
+        lines = path.read_text(encoding="utf-8").split("\n")
+        whole = Config("\n".join(lines))
+        for i, line in enumerate(lines):
+            if not line or line.startswith("!") or re.match(harmless, line):
+                continue
+            moved = line.strip() if line.startswith(" ") else f" {line}"
+            config = Config("\n".join([*lines[:i], moved, *lines[i + 1 :]]))
+            assert [lost.number for lost in config.left_out] == [i + 1], line
+            assert [one.text for one in config.lines if one.number != i + 1] == [one.text for one in whole.lines if one.number != i + 1]
+
+
+def test_a_config_from_an_email_is_not_taken_for_a_whole_one(tmp_path):
+    """Emails and chats often cut off the spaces at the start of the lines."""
+    for path in (HERE / "configs" / "after").glob("*.cfg"):
+        (tmp_path / path.name).write_text(re.sub("(?m)^ +", "", path.read_text(encoding="utf-8")), encoding="utf-8")
+    network, _, said = look_at(tmp_path, Plan())
+    assert len(network.devices) == 11
+    assert [name for name in network.devices if not re.search(rf"On {name}, the script didn't understand \d+ lines", said)] == []
+
+
+def screens(text, more):
+    """A terminal stops after each screen. What it writes then ends up in the copy, too."""
+    return "".join((more if i and i % 22 == 0 else "") + line + "\n" for i, line in enumerate(text.split("\n")))
+
+
+COPIES = {
+    "out of a document": lambda text: re.sub("(?m)^", "    ", text).strip(),
+    "with tabs": lambda text: re.sub("(?m)^", "\t", text),
+    "from Windows": lambda text: text.replace("\n", "\r\n"),
+    "screen by screen": lambda text: screens(text, " --More-- " + "\b" * 9 + " " * 8 + "\b" * 9),
+    "screen by screen, without backspaces": lambda text: screens(text, " --More-- " + " " * 8),
+    "screen by screen, with returns": lambda text: screens(text, " --More-- \r" + " " * 10 + "\r"),
+    "screen by screen, on lines of their own": lambda text: screens(text, " --More-- \n"),
+}
+
+
+@pytest.mark.parametrize("copy", COPIES.values(), ids=COPIES)
+def test_such_a_copy_is_as_good_as_the_config(tmp_path, copy):
+    for path in (HERE / "configs" / "before").glob("*.cfg"):
+        (tmp_path / path.name).write_text(copy(path.read_text(encoding="utf-8")), encoding="utf-8", newline="")
+    network, findings, _ = look_at(tmp_path, Plan())
+    assert [(f.check.name, f.device.name, f.text) for f in findings] == [
+        (f.check.name, f.device.name, f.text) for f in audit(read_network(HERE / "configs" / "before", Plan()))
+    ]
+    assert report.gaps(network) == []
+
+
+def test_it_says_if_a_config_is_cut_off(tmp_path):
+    text = (HERE / "configs" / "after" / "MUM-R1.cfg").read_text(encoding="utf-8")
+    (tmp_path / "x.cfg").write_text(text[: len(text) // 2], encoding="utf-8")
+    assert 'The config of MUM-R1 stops without "end"' in look_at(tmp_path)[2]
+
+
+def test_it_says_if_it_does_not_know_the_kind_of_device(tmp_path):
+    (tmp_path / "x.cfg").write_text(
+        ": Saved\nASA Version 9.6(1)\nhostname FW1\ninterface GigabitEthernet1/1\n nameif outside", encoding="utf-8"
+    )
+    assert report.gaps(look_at(tmp_path)[0]) == ["FW1 uses something else than Cisco IOS, so the script gets a lot of it wrong."]
+
+
+def test_it_says_if_there_is_another_device_in_the_file(tmp_path):
+    (tmp_path / "x.cfg").write_text(ROUTER + "end\n" + SWITCH + "snmp-server community public RW\nend\n", encoding="utf-8")
+    network, findings, said = look_at(tmp_path)
+    assert "In the file of R1, another device begins in line 5: SW1." in said
+    assert "snmp" not in {finding.check.name for finding in findings}, "the switch's problem isn't the router's"
 
 
 def test_nothing_is_left_out_of_the_two_networks():
