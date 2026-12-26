@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network audit</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f4f7f9; --sheet: #ffffff; --ink: #14222d; --quiet: #546673; --line: #d5dee5; --pressed: #14222d; --on-pressed: #ffffff; --code: #eef3f6; --link: #0b5f86;
+  --critical: #dc3c3d; --high: #f18a59; --medium: #fbb315; --low: #8b9ba8; --good: #0aac23;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #10181e; --sheet: #18232b; --ink: #e8eef2; --quiet: #9db0bd; --line: #2e3e49; --pressed: #e8eef2; --on-pressed: #14222d; --code: #0f181e; --link: #7cc4e4;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 32px 24px 80px; }
+h1 { font-size: 34px; line-height: 1.2; font-weight: 650; letter-spacing: -0.01em; margin: 0; max-width: 24ch; }
+h2 { font-size: 19px; font-weight: 650; margin: 36px 0 8px; }
+p { margin: 0 0 10px; max-width: 72ch; }
+a { color: var(--link); }
+code, pre { font-family: "Cascadia Code", Consolas, ui-monospace, monospace; font-size: 13px; }
+p code, .found code { background: var(--code); padding: 1px 5px; border-radius: 3px; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; flex-wrap: wrap; }
+.switch { display: flex; border: 1px solid var(--line); background: var(--sheet); border-radius: 6px; overflow: hidden; }
+.switch button { padding: 8px 20px; }
+.switch button[aria-pressed=true] { background: var(--pressed); color: var(--on-pressed); }
+#summary { margin: 10px 0 20px; color: var(--quiet); font-size: 17px; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.filters button { border: 1px solid var(--line); background: var(--sheet); border-radius: 6px; padding: 5px 12px; display: flex; align-items: center; gap: 8px; }
+.filters button[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.filters b { font-variant-numeric: tabular-nums; }
+.mark { width: 11px; height: 11px; border-radius: 2px; flex: none; background: var(--c); }
+.critical { --c: var(--critical); } .high { --c: var(--high); } .medium { --c: var(--medium); } .low { --c: var(--low); } .good { --c: var(--good); }
+
+#map { background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; }
+#map svg { display: block; width: 100%; min-width: 900px; height: auto; }
+svg text { fill: var(--ink); font-size: 17px; }
+svg .office { fill: var(--page); } svg .office-name { font-size: 20px; font-weight: 650; }
+svg .cable { stroke: var(--quiet); stroke-width: 1.5; opacity: .55; }
+svg .tunnel { fill: none; stroke-width: 3; stroke-dasharray: 9 6; }
+svg .tunnel.good { stroke: var(--good); } svg .tunnel.critical { stroke: var(--critical); }
+svg .note, svg .host { font-size: 15px; paint-order: stroke; stroke: var(--page); stroke-width: 7px; stroke-linejoin: round; }
+svg .outside { stroke: var(--sheet); }
+svg .device rect.box { fill: var(--sheet); stroke: var(--line); stroke-width: 1.5; }
+svg .device rect.bar { fill: var(--c); }
+svg .device { cursor: pointer; } svg .device:hover rect.box { stroke: var(--ink); }
+svg .device[aria-pressed=true] rect.box { stroke: var(--ink); stroke-width: 3; }
+svg .device:focus { outline: none; } svg .device:focus-visible rect.box { stroke: var(--link); stroke-width: 4; }
+svg .device .name { font-weight: 650; } svg .device .state { font-size: 14.5px; fill: var(--quiet); }
+.legend { color: var(--quiet); font-size: 14px; margin: 8px 0 0; }
+
+details { background: var(--sheet); border: 1px solid var(--line); border-top-width: 0; }
+details:first-of-type { border-top-width: 1px; border-radius: 6px 6px 0 0; } details:last-of-type { border-radius: 0 0 6px 6px; }
+summary { list-style: none; cursor: pointer; padding: 10px 16px; display: grid; grid-template-columns: 11px 1fr auto; gap: 14px; align-items: center; }
+summary::-webkit-details-marker { display: none; }
+summary:hover .title { text-decoration: underline; }
+.where { color: var(--quiet); font-size: 14px; text-align: right; }
+.about { padding: 4px 16px 8px 41px; }
+.found { border-top: 1px solid var(--line); padding: 12px 16px 14px 41px; }
+.found p { margin: 0 0 6px; }
+.trap { display: inline-block; font-size: 13px; border: 1px solid var(--ink); border-radius: 3px; padding: 0 6px; margin-left: 6px; }
+pre { margin: 6px 0 0; padding: 8px 12px; background: var(--code); border-radius: 4px; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre .n { color: var(--quiet); display: inline-block; min-width: 4ch; margin-right: 10px; text-align: right; user-select: none; }
+.repair { color: var(--quiet); font-size: 14px; margin-top: 8px; }
+.none { background: var(--sheet); border: 1px solid var(--line); border-radius: 6px; padding: 20px; }
+@media (max-width: 640px) { main { padding: 20px 14px 60px; } h1 { font-size: 27px; } summary { grid-template-columns: 11px 1fr; } .where { grid-column: 2; text-align: left; } .about, .found { padding-left: 16px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="headline"></h1>
+    <div class="switch" id="switch" role="group" aria-label="Which network"></div>
+  </header>
+  <p id="summary"></p>
+  <div class="filters" id="filters" role="group" aria-label="Filter"></div>
+  <div id="map"></div>
+  <p class="legend" id="legend"></p>
+  <div id="list"></div>
+</main>
+<script id="data" type="application/json">DATA</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("data").textContent);
+const severities = ["critical", "high", "medium", "low"];
+const names = Object.keys(data.networks);
+const state = {network: names.includes(location.hash.slice(1)) ? location.hash.slice(1) : names[0], severity: null, device: null, trap: false};
+const $ = (id) => document.getElementById(id);
+const count = (n, thing) => n + " " + thing + (n === 1 ? "" : "s");
+
+function element(tag, attributes, ...children) {
+  const svg = ["svg", "g", "rect", "line", "path", "text", "title"].includes(tag);
+  const node = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes || {})) {
+    if (name.startsWith("on")) { node.addEventListener(name.slice(2), value); }
+    else if (value !== null && value !== undefined && value !== false) { node.setAttribute(name, value); }
+  }
+  node.append(...children.filter((child) => child !== null && child !== undefined));
+  return node;
+}
+
+// The texts use `...` for commands.
+function withCode(text) {
+  return text.split("`").map((part, i) => (i % 2 ? element("code", {}, part) : part));
+}
+
+const open = () => data.networks[state.network].findings.filter((f) => !f.accepted);
+const shown = () => open().filter((f) => (!state.severity || f.severity === state.severity) && (!state.device || f.device === state.device) && (!state.trap || f.looks_safe));
+
+function change(what) {
+  Object.assign(state, what);
+  draw();
+}
+
+function draw() {
+  const network = data.networks[state.network], problems = open(), traps = problems.filter((f) => f.looks_safe).length;
+  $("headline").textContent = problems.length ? count(problems.length, "problem") + " on " + count(network.devices.length, "device") : "No open problems on " + count(network.devices.length, "device");
+  $("summary").textContent = traps ? traps + " of them look protected, but aren't." : problems.length ? "" : "Every known weakness is closed, or written down with a reason.";
+  $("switch").hidden = names.length < 2;
+  $("switch").replaceChildren(...names.map((name) => element("button", {"aria-pressed": name === state.network, onclick: () => change({network: name})}, name[0].toUpperCase() + name.slice(1))));
+  $("filters").hidden = !problems.length;
+  $("filters").replaceChildren(
+    ...severities.map((s) => [s, problems.filter((f) => f.severity === s).length]).filter(([, n]) => n).map(([s, n]) =>
+      element("button", {class: s, "aria-pressed": state.severity === s, onclick: () => change({severity: state.severity === s ? null : s})}, element("span", {class: "mark"}), element("b", {}, String(n)), s)),
+    ...(traps ? [element("button", {"aria-pressed": state.trap, onclick: () => change({trap: !state.trap})}, element("b", {}, String(traps)), "look protected, but aren't")] : []),
+    ...(state.device ? [element("button", {"aria-pressed": true, onclick: () => change({device: null})}, "Only " + state.device + ", show all")] : []));
+  drawMap(network);
+  drawList(network);
+}
+
+function deviceState(name) {
+  const mine = open().filter((f) => f.device === name), worst = severities.find((s) => mine.some((f) => f.severity === s));
+  if (!worst) { return {level: "good", text: "no problems"}; }
+  const n = mine.filter((f) => f.severity === worst).length;
+  return {level: worst, text: n + " " + worst + (mine.length > n ? ", " + mine.length + " in all" : "")};
+}
+
+function drawMap(network) {
+  if (!data.map) {
+    $("legend").textContent = "";
+    $("map").replaceChildren(element("div", {class: "filters", style: "padding:16px;margin:0"}, ...network.devices.map((name) => {
+      const now = deviceState(name);
+      return element("button", {class: now.level, "aria-pressed": state.device === name, onclick: () => change({device: state.device === name ? null : name})}, element("span", {class: "mark"}), name, element("span", {class: "where"}, now.text));
+    })));
+    return;
+  }
+  const at = {}, W = 178, H = 54;
+  for (const d of [...data.map.devices, ...data.map.hosts]) { at[d.name] = d; }
+  const svg = element("svg", {viewBox: "0 0 " + data.map.width + " " + data.map.height, role: "img", "aria-label": "Map of the network"});
+  for (const o of data.map.offices) {
+    svg.append(element("rect", {class: "office", x: o.x, y: o.y, width: o.width, height: o.height, rx: 6}), element("text", {class: "office-name", x: o.x + 16, y: o.y + o.height - 16}, o.name));
+  }
+  for (const c of data.map.cables) {
+    svg.append(element("line", {class: "cable", x1: at[c.from].x + c.shift, y1: at[c.from].y + c.shift, x2: at[c.to].x + c.shift, y2: at[c.to].y + c.shift}));
+  }
+  for (const t of network.tunnels) {
+    const a = at[t.from], b = at[t.to], middle = (a.x + b.x) / 2, far = Math.abs(a.x - b.x) > 700, y = far ? a.y - 118 : a.y;
+    svg.append(element("path", {class: "tunnel " + (t.encrypted ? "good" : "critical"), d: "M" + a.x + " " + a.y + " Q" + middle + " " + y + " " + b.x + " " + b.y}));
+    svg.append(element("text", {class: "note" + (far ? " outside" : ""), x: far ? middle + 150 : middle, y: far ? a.y - 63 : a.y - 12, "text-anchor": "middle"}, t.encrypted ? "VPN, encrypted" : "VPN, not encrypted"));
+  }
+  for (const h of data.map.hosts) {
+    svg.append(element("text", {class: "host" + (h.outside ? " outside" : ""), x: h.x, y: h.y + 5, "text-anchor": "middle"}, element("title", {}, h.about + ", " + h.address), h.name));
+  }
+  for (const d of data.map.devices) {
+    const mine = network.devices.includes(d.name), now = mine ? deviceState(d.name) : {level: "", text: d.about};
+    const press = () => change({device: state.device === d.name ? null : d.name});
+    svg.append(element("g", mine ? {class: "device " + now.level, role: "button", tabindex: 0, "aria-pressed": state.device === d.name, "aria-label": d.name + ": " + now.text, onclick: press, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); press(); } }} : {class: "device", style: "cursor:default"},
+      element("rect", {class: "box", x: d.x - W / 2, y: d.y - H / 2, width: W, height: H, rx: 4}),
+      mine ? element("rect", {class: "bar", x: d.x - W / 2, y: d.y - H / 2, width: 8, height: H, rx: 2}) : null,
+      element("text", {class: "name", x: d.x - W / 2 + 18, y: d.y - 4}, d.name),
+      element("text", {class: "state", x: d.x - W / 2 + 18, y: d.y + 17}, now.text)));
+  }
+  $("map").replaceChildren(svg);
+  $("legend").textContent = "The colour shows the worst problem of a device. Click on a device to see only its problems.";
+}
+
+function drawList(network) {
+  const groups = [];
+  for (const s of severities) {
+    const checks = new Map();
+    for (const f of shown().filter((f) => f.severity === s)) { checks.set(f.check, [...(checks.get(f.check) || []), f]); }
+    if (checks.size) { groups.push(element("h2", {}, s[0].toUpperCase() + s.slice(1)), element("div", {}, ...[...checks].map(([name, found]) => drawCheck(name, found)))); }
+  }
+  if (!groups.length && open().length) { groups.push(element("p", {class: "none"}, "Nothing fits this filter.")); }
+  const accepted = new Map();
+  for (const f of network.findings.filter((f) => f.accepted && (!state.device || f.device === state.device))) { accepted.set(f.check, [...(accepted.get(f.check) || []), f]); }
+  if (accepted.size && !state.severity && !state.trap) {
+    groups.push(element("h2", {}, "Known, with a reason"), element("div", {}, ...[...accepted].map(([name, found]) => drawCheck(name, found))));
+  }
+  $("list").replaceChildren(...groups);
+}
+
+function drawCheck(name, found) {
+  const check = data.checks[name], devices = [...new Set(found.map((f) => f.device))];
+  const about = element("div", {class: "about"});
+  about.innerHTML = check.about;  // from the checks themselves, not from a config
+  const box = element("details", {class: check.severity},
+    element("summary", {}, element("span", {class: "mark"}), element("span", {class: "title"}, check.title), element("span", {class: "where"}, devices.length > 4 ? count(devices.length, "device") : devices.join(", "))), about);
+  if (found[0].accepted) { box.append(element("div", {class: "found"}, element("p", {}, "Accepted: " + found[0].accepted))); }
+  for (const f of found) {
+    box.append(element("div", {class: "found"},
+      element("p", {}, element("b", {}, f.device + "  "), ...withCode(f.text), f.looks_safe ? element("span", {class: "trap"}, "looks protected") : null),
+      f.lines.length ? element("pre", {}, ...f.lines.flatMap((l, i) => [i ? "\n" : "", element("span", {class: "n"}, String(l.number)), l.text])) : null,
+      f.fix && !f.accepted ? element("div", {class: "repair"}, "To repair it:", element("pre", {}, f.fix)) : null));
+  }
+  return box;
+}
+
+draw();
+</script>
+</body>
+</html>

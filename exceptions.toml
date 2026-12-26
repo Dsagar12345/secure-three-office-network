@@ -1,0 +1,28 @@
+# Findings that we know about and live with. Each one needs a reason. "devices" can be ["*"] for
+# all of them. With a line such as "until = 2027-06-30", the finding counts again after that day,
+# so that nobody forgets to look at it.
+
+[[exception]]
+check = "vpn-old-encryption"
+devices = ["DEL-R1", "MUM-R1", "BLR-R1"]
+reason = "SHA-1 and group 5 are the best that the routers in Packet Tracer know. On real ones, use SHA-256 and group 14 or higher."
+
+[[exception]]
+check = "old-hash"
+devices = ["*"]
+reason = "Packet Tracer stores passwords as MD5. The passwords are long and random, so nobody can guess them."
+
+[[exception]]
+check = "password-guessing"
+devices = ["DEL-SW1", "DEL-SW2", "MUM-SW1", "MUM-SW2", "BLR-SW1", "BLR-SW2"]
+reason = "The 2960 in Packet Tracer doesn't know \"login block-for\". Only the administrators can reach its sign-in."
+
+[[exception]]
+check = "sign-ins-not-logged"
+devices = ["DEL-SW1", "DEL-SW2", "MUM-SW1", "MUM-SW2", "BLR-SW1", "BLR-SW2"]
+reason = "The 2960 in Packet Tracer doesn't know \"login on-failure log\". The sign-in server is asked first, and it sees every try."
+
+[[exception]]
+check = "fake-address"
+devices = ["DEL-SW2"]
+reason = "The server and the administrator have fixed addresses. The switch would need \"arp access-list\" to check them, which Packet Tracer doesn't have."

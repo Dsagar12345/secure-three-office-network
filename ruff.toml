@@ -1,0 +1,10 @@
+line-length = 140
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "I"]
+# E501: the explanations of the checks are one long line for each paragraph, because they become docs/checks.md.
+# B905: every zip here has parts of the same length.
+ignore = ["E501", "B905"]
+
+[lint.isort]
+known-first-party = ["audit", "checks", "engine", "tests"]
