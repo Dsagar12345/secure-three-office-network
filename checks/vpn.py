@@ -224,7 +224,8 @@ def vpn_ends_differ(network):
 
 def _key(device, *peers):
     for secret in read_secrets(device):
-        if secret.kind == "VPN" and re.search(r"address (\S+)", secret.line.text)[1] in (*peers, "0.0.0.0"):
+        found = secret.kind == "VPN" and re.search(r" address (\S+)", secret.line.text)
+        if found and found[1] in (*peers, "0.0.0.0"):
             return secret
     return None
 

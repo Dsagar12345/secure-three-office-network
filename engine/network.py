@@ -4,7 +4,7 @@ import functools
 import pathlib
 import re
 
-from engine.config import Config, Interface, expand_range, full_name
+from engine.config import ADDRESS, Config, Interface, expand_range, full_name
 from engine.lists import read_lists
 from engine.packets import ALL, ANSWERS, ICMP, NONE, PRIVATE, TCP, UDP, like, sent_by, to
 
@@ -44,7 +44,7 @@ class Device(Config):
     def own_addresses(self):
         """All addresses of this device, also those that it shares with a partner."""
         found = [str(port.address.ip) for port in self.interfaces.values() if port.address]
-        return found + [one[1] for port in self.interfaces.values() for one in port.find_all(r"(?:standby|vrrp) \d+ ip (\S+)")]
+        return found + [one[1] for port in self.interfaces.values() for one in port.find_all(rf"(?:standby|vrrp) \d+ ip {ADDRESS}")]
 
     def other_end(self, port):
         """The name of the device or computer at the other end of the cable, or None."""
@@ -114,7 +114,7 @@ class Device(Config):
                 if name in words or "all" in words:
                     ports = ports | like("protocol", TCP) & like("to_port", port)
             packets = packets | ports & self._allowed_by(line.find(r"access-class (\S+) in"))
-        for found in self.find_all(r"snmp-server community (\S+)(?: (?:RO|RW))?(?: (\S+))?"):
+        for found in self.find_all(r"snmp-server community (\S+)(?: view \S+)?(?i: (?:RO|RW))?(?: (\S+))?"):
             packets = packets | like("protocol", UDP) & like("to_port", 161) & self._allowed_by(found if found[2] else None, 2)
         if self.has("ip http server"):
             packets = packets | like("protocol", TCP) & like("to_port", 80)
@@ -143,7 +143,7 @@ class Device(Config):
         """Does IPsec encrypt what goes through this tunnel?"""
         if tunnel.has("tunnel protection ipsec"):
             return True
-        port, target = self.start_of(tunnel), tunnel.find(r"tunnel destination (\S+)")
+        port, target = self.start_of(tunnel), tunnel.find(rf"tunnel destination {ADDRESS}")
         crypto = port and port.find(r"crypto map (\S+)")
         if not crypto or not target:
             return False
@@ -161,10 +161,14 @@ class Device(Config):
 class Network:
     """All devices together, for mistakes that only show when you compare them."""
 
-    def __init__(self, devices, plan=None):
-        self.devices = {device.name: device for device in devices}
+    def __init__(self, devices, plan=None, nameless=()):
+        self.devices = {}
         self.plan = plan
+        self.nameless = nameless  # files that were left out, because no device says its name there
         for device in devices:
+            if device.name in self.devices:  # nobody has given them a name, so all of them are called "Switch"
+                device.name, device.plan = f"{device.name} ({pathlib.Path(device.path).name})", None
+            self.devices[device.name] = device
             device.network = self
 
     @functools.cached_property
@@ -199,13 +203,20 @@ class Network:
         return ALL & (to(*networks) & to(*PRIVATE) | self.own)
 
 
+def read(path):
+    """The text in a file. PowerShell saves it as UTF-16, and some editors put a mark in front of UTF-8."""
+    data = path.read_bytes()
+    return data.decode("utf-16" if data.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig", errors="replace")
+
+
 def read_network(folder, plan=None):
     """All configs in a folder, or a single one."""
     folder = pathlib.Path(folder)
     paths = [folder] if folder.is_file() else sorted(path for path in folder.iterdir() if path.suffix.lower() in (".cfg", ".conf", ".txt"))
-    devices = [Device(path.read_text(encoding="utf-8", errors="replace"), path, plan) for path in paths]
+    devices = [Device(read(path), path, plan) for path in paths if path.is_file()]
+    nameless = [device.path.name for device in devices if not device.has("hostname ")]
     devices = [device for device in devices if device.has("hostname ")]
-    return Network(devices, plan if any(device.plan for device in devices) else None)
+    return Network(devices, plan if any(device.plan for device in devices) else None, nameless)
 
 
 # What a list may let through without anyone starting anything new: answers, a request for an

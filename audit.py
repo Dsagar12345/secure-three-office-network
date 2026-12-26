@@ -54,7 +54,7 @@ def main():
         help='what is connected to what, and who may reach what (default: network.toml). "none" for a network without a plan',
     )
     parser.add_argument(
-        "--exceptions", default=HERE / "exceptions.toml", help='findings to live with (default: exceptions.toml), or "none"'
+        "--exceptions", help='findings to live with (default: exceptions.toml for the network in the plan, and "none" for others)'
     )
     parser.add_argument("--details", action="store_true", help="show every finding with the commands that repair it")
     parser.add_argument("--html", metavar="FILE", help="write a report to open in a browser")
@@ -74,7 +74,7 @@ def main():
         return 0
     if not arguments.folders:
         parser.error("which folder?")
-    for path in (arguments.plan, arguments.exceptions, *arguments.folders):
+    for path in (arguments.plan, arguments.exceptions or "none", *arguments.folders):
         if path != "none" and not pathlib.Path(path).exists():
             sys.exit(f"There is no {path}.")
     plan = Plan(arguments.plan) if arguments.plan != "none" else None
@@ -84,12 +84,15 @@ def main():
         if not network.devices:
             sys.exit(f'There are no configs in {folder}. They need the ending .cfg, .conf or .txt, and a line with "hostname".')
         findings = audit(network)
-        if arguments.exceptions != "none":
-            accept(findings, arguments.exceptions)
+        # The reasons in exceptions.toml are about the network in the plan, and about no other.
+        exceptions = arguments.exceptions or (HERE / "exceptions.toml" if network.plan else "none")
+        if exceptions != "none":
+            accept(findings, exceptions)
         if len(arguments.folders) > 1:
             print(f"\n=== {folder} ===")
         report.to_console(network, findings, arguments.details)
-        results[pathlib.Path(folder).name] = network, findings
+        name = pathlib.Path(folder).resolve().name
+        results[name if name not in results else str(folder)] = network, findings
 
     every = [finding for _, findings in results.values() for finding in findings]
     for path, write in ((arguments.json, report.to_json), (arguments.sarif, report.to_sarif)):
@@ -102,6 +105,7 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")  # a file or an old console may not know every letter in a config
     try:
         sys.exit(main())
     except BrokenPipeError:  # "| head" has seen enough

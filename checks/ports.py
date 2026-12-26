@@ -11,8 +11,11 @@ from checks import Problem, check, listed, short
 
 def by_channel(ports):
     """The ports of each EtherChannel: [('1', [port, port]), ...]"""
-    numbers = [port.find(r"channel-group (\d+)")[1] for port in ports]
-    return [(number, [port for port, its in zip(ports, numbers) if its == number]) for number in dict.fromkeys(numbers)]
+    channels = {}
+    for port in ports:
+        if found := port.find(r"channel-group (\d+)"):
+            channels.setdefault(found[1], []).append(port)
+    return list(channels.items())
 
 
 def to_switches(device, *commands):
@@ -306,10 +309,13 @@ def any_computer(device):
             )
 
 
+LAST_VLAN = 4094
+
+
 def numbers(text):
     """'10,20-22' -> {10, 20, 21, 22}"""
-    parts = (part.partition("-") for part in text.split(","))
-    return {number for first, _, last in parts for number in range(int(first), int(last or first) + 1)}
+    parts = re.findall(r"(\d+)(?:-(\d+))?", text)
+    return {number for first, last in parts for number in range(int(first), min(int(last or first), LAST_VLAN) + 1)}
 
 
 def vlans_in(device, command):
@@ -443,7 +449,7 @@ def spanning_tree_root(network):
     if not network.plan:
         return
     for office in dict.fromkeys(device["office"] for device in network.plan.devices.values()):
-        switches = [d for d in network.devices.values() if d.is_switch and network.plan.devices[d.name]["office"] == office]
+        switches = [d for d in network.devices.values() if d.is_switch and d.plan and d.plan.devices[d.name]["office"] == office]
         near = [
             d
             for d in switches
@@ -468,7 +474,7 @@ def spanning_tree_root(network):
                     fix=f"spanning-tree vlan {','.join(map(str, chance))} priority 4096",
                 ),
             )
-        for name, vlans in wrong.items():
+        for name, vlans in wrong.items() if near else []:
             yield (
                 network.devices[name],
                 Problem(

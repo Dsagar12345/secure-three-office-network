@@ -126,6 +126,8 @@ ANY = Packets(1)
 def like(part, value, wildcard=0):
     """Packets that have this value in one of their parts. A 1 in the wildcard means "any bit"."""
     start, size = PARTS[part]
+    if value >> size:
+        raise ValueError(f"{value} is too big for {part}")
     place = 1
     for n in range(size):  # from the last bit to the first
         if not wildcard >> n & 1:
@@ -136,6 +138,8 @@ def like(part, value, wildcard=0):
 def between(part, low, high):
     """Packets that have a value from low to high in one of their parts."""
     start, size = PARTS[part]
+    if high >> size:
+        raise ValueError(f"{high} is too big for {part}")
     at_least = at_most = 1
     for n in range(size):
         bit = start + size - 1 - n

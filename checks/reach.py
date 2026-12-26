@@ -8,6 +8,7 @@ import difflib
 import functools
 
 from checks import Problem, check, listed, new_lists, short
+from engine.config import ADDRESS
 from engine.network import HARMLESS
 from engine.packets import ALL, NONE, PRIVATE, TCP, UDP, between, like, sent_by, to
 
@@ -174,7 +175,7 @@ def internet_gets_in(device):
         if device.zone(port) != "internet" or not port.is_on or not port.address:
             continue
         published = to(
-            *(found[1] for found in device.find_all(r"ip nat inside source static (?:(?:tcp|udp) \S+ \d+ )?(?:\d\S+ )?(\d+\.\S+)"))
+            *(found[1] for found in device.find_all(rf"ip nat inside source static (?:(?:tcp|udp) \S+ \d+ )?(?:\d\S+ )?{ADDRESS}"))
         )
         answers = like("protocol", UDP) & (like("from_port", 53) | like("from_port", 123))
         goal = to(*PRIVATE) | to(port.address.ip)

@@ -217,7 +217,7 @@ def idle_session(device):
     **False alarms.** None. The script only reports more than 10 minutes.
     """
     for line in lines(device, "con") + reachable(device):
-        found = line.find(r"exec-timeout (\d+)(?: (\d+))?$")
+        found = line.find(r"exec-timeout (\d{1,9})(?: (\d{1,9}))?$")
         minutes = found and int(found[1]) + int(found[2] or 0) / 60
         if found and (minutes == 0 or minutes > 10):
             yield Problem(

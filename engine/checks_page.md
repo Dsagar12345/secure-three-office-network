@@ -12,7 +12,9 @@ What each check looks for, why it matters, what can fool it and what it misses. 
 
 **It asks whether a protection works, not only whether it's there.** A list that isn't on any interface, a rule below another one that has already decided, or DHCP snooping without a VLAN look right in the config, but do nothing. The report marks them with "looks protected, but isn't".
 
-**It doesn't repeat passwords.** It says which password it could read or guess, but not what it is. In the report, passwords in lines from the config are replaced with `***`.
+**It doesn't repeat passwords.** It says which password it could read or guess, but not what it is. In the report, passwords in lines from the config are replaced with `********`.
+
+**It says what it hasn't looked at.** That can be a line that it doesn't understand, a file without a hostname, a device that is in the plan but has no config, or IPv6. The report names all of them under the number of problems, because otherwise "0 problems" would mean nothing.
 
 ## Who may reach what
 

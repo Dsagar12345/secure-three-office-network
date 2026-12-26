@@ -81,12 +81,12 @@ def short(ports):
     names = [name.replace("Vl", "Vlan") for name in names]
     groups = []
     for name in names:
-        start, number = re.match(r"(.*?)(\d+)$", name).groups()
-        if groups and groups[-1][0] == start and groups[-1][2] == int(number) - 1:
+        start, number = re.match(r"(.*?)(\d*)$", name).groups()
+        if groups and groups[-1][1] and number and groups[-1][0] == start and groups[-1][2] == int(number) - 1:
             groups[-1][2] = int(number)
         else:
-            groups.append([start, int(number), int(number)])
-    return ", ".join(f"{start}{first}" + (f"-{last}" if last > first else "") for start, first, last in groups)
+            groups.append([start, number, int(number or 0)])
+    return ", ".join(f"{start}{first}" + (f"-{last}" if last > int(first or 0) else "") for start, first, last in groups)
 
 
 def sentence(text):

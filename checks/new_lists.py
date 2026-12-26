@@ -73,7 +73,7 @@ def for_people(device, port):
 
 def for_internet(device, port):
     """The VPN and the answers to what somebody inside has asked for, and nothing else."""
-    me, rules = f"host {port.address.ip}", []
+    me, rules = f"host {port.address.ip}" if port.address else "any", []  # the provider may hand out the address
     peers = {found[1] for entry in device.find_all(r"crypto map \S+ \d+ ") for found in entry.line.find_all(r"set peer (\d\S+)")}
     peers |= {found[1] for tunnel in device.interfaces.values() for found in tunnel.find_all(r"tunnel destination (\d\S+)")}
     for peer in sorted(peers):

@@ -14,14 +14,14 @@ def snmp(device):
 
     **False alarms.** Some old monitoring programs know nothing else. Then the community should at least be long and random, with a list of who may use it.
     """
-    for found in device.find_all(r"snmp-server community (\S+)(?: (RO|RW))?(?: (\S+))?"):
-        write = found[2] == "RW"
+    for found in device.find_all(r"snmp-server community (\S+)(?: view \S+)?(?i: (RO|RW))?"):
+        write, known = (found[2] or "").upper() == "RW", found[1].lower() in ("public", "private", "cisco")
         yield Problem(
             "Whoever knows the SNMP community can "
             + ("change the config" if write else "read almost everything about this device")
-            + (", and it's the word that everybody tries first." if found[1].lower() in ("public", "private", "cisco") else "."),
+            + (", and it's the word that everybody tries first." if known else "."),
             [found.line],
-            f"no {found.line.text}",
+            f"no snmp-server community {found[1] if known else '<the-old-word>'}",
         )
 
 

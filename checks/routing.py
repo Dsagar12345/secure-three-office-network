@@ -7,6 +7,7 @@ import ipaddress
 import re
 
 from checks import Problem, check, short
+from engine.config import ADDRESS
 
 
 def speakers(device):
@@ -17,7 +18,7 @@ def speakers(device):
         loud = {one[1] for one in block.line.find_all(r"no passive-interface (\S+)")}
         networks = [
             (int(ipaddress.IPv4Address(one[1])), int(ipaddress.IPv4Address(one[2])) if one[2] else None)
-            for one in block.line.find_all(r"network (\d\S+)(?: (\d+\.\S+))?")
+            for one in block.line.find_all(rf"network {ADDRESS}(?: {ADDRESS})?")
         ]
         for port in device.interfaces.values():
             if not port.address or not port.is_on or port.name.startswith("Loopback"):

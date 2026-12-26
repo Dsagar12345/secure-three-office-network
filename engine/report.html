@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The browser runs the script below and nothing else, and the page loads nothing from anywhere. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HASH'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Network audit</title>
 <style>
 :root {
@@ -32,6 +34,7 @@ header { display: flex; justify-content: space-between; align-items: flex-start;
 .switch button { padding: 8px 20px; }
 .switch button[aria-pressed=true] { background: var(--pressed); color: var(--on-pressed); }
 #summary { margin: 10px 0 20px; color: var(--quiet); font-size: 17px; }
+#gaps p { border-left: 4px solid var(--medium); padding-left: 12px; margin-bottom: 14px; overflow-wrap: anywhere; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
 .filters button { border: 1px solid var(--line); background: var(--sheet); border-radius: 6px; padding: 5px 12px; display: flex; align-items: center; gap: 8px; }
@@ -81,6 +84,7 @@ pre .n { color: var(--quiet); display: inline-block; min-width: 4ch; margin-righ
     <div class="switch" id="switch" role="group" aria-label="Which network"></div>
   </header>
   <p id="summary"></p>
+  <div id="gaps"></div>
   <div class="filters" id="filters" role="group" aria-label="Filter"></div>
   <div id="map"></div>
   <p class="legend" id="legend"></p>
@@ -124,6 +128,7 @@ function draw() {
   const network = data.networks[state.network], problems = open(), traps = problems.filter((f) => f.looks_safe).length;
   $("headline").textContent = problems.length ? count(problems.length, "problem") + " on " + count(network.devices.length, "device") : "No open problems on " + count(network.devices.length, "device");
   $("summary").textContent = traps ? traps + " of them look protected, but aren't." : problems.length ? "" : "Every known weakness is closed, or written down with a reason.";
+  $("gaps").replaceChildren(...network.gaps.map((text) => element("p", {}, text)));
   $("switch").hidden = names.length < 2;
   $("switch").replaceChildren(...names.map((name) => element("button", {"aria-pressed": name === state.network, onclick: () => change({network: name})}, name[0].toUpperCase() + name.slice(1))));
   $("filters").hidden = !problems.length;
@@ -161,7 +166,7 @@ function drawMap(network) {
   for (const c of data.map.cables) {
     svg.append(element("line", {class: "cable", x1: at[c.from].x + c.shift, y1: at[c.from].y + c.shift, x2: at[c.to].x + c.shift, y2: at[c.to].y + c.shift}));
   }
-  for (const t of network.tunnels) {
+  for (const t of network.tunnels.filter((t) => at[t.from] && at[t.to])) {  // a new router isn't on the map
     const a = at[t.from], b = at[t.to], middle = (a.x + b.x) / 2, far = Math.abs(a.x - b.x) > 700, y = far ? a.y - 118 : a.y;
     svg.append(element("path", {class: "tunnel " + (t.encrypted ? "good" : "critical"), d: "M" + a.x + " " + a.y + " Q" + middle + " " + y + " " + b.x + " " + b.y}));
     svg.append(element("text", {class: "note" + (far ? " outside" : ""), x: far ? middle + 150 : middle, y: far ? a.y - 63 : a.y - 12, "text-anchor": "middle"}, t.encrypted ? "VPN, encrypted" : "VPN, not encrypted"));

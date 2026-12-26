@@ -1,5 +1,7 @@
 """Shows what the audit has found: in the console, as a page, as JSON, and as SARIF for GitHub."""
 
+import base64
+import hashlib
 import html
 import json
 import os
@@ -8,7 +10,7 @@ import re
 import sys
 import textwrap
 
-from checks import CHECKS, SEVERITIES, sentence
+from checks import CHECKS, SEVERITIES, listed, sentence
 from engine.passwords import hide
 
 REPO = "https://github.com/Dsagar12345/secure-three-office-network"
@@ -63,6 +65,33 @@ def to_console(network, findings, details=False):
     print("\n" + summary(network, findings))
 
 
+def gaps(network):
+    """What the script hasn't looked at. "0 problems" would be a lie if it didn't say so."""
+    found = []
+    for device in network.devices.values():
+        lost = device.left_out + [line for access_list in device.lists.values() for line in access_list.not_understood]
+        if lost:
+            found.append(
+                f"The script didn't understand {counted(len(lost), 'line')} on {device.name} and left {'them' if len(lost) > 1 else 'it'} out, "
+                f"such as line {lost[0].number}: {textwrap.shorten(hide(lost[0].text), 80)}"
+            )
+    both = [
+        name for name, device in network.devices.items() if any(port.has("ipv6 (address|enable)") for port in device.interfaces.values())
+    ]
+    if both:
+        found.append(f"{listed(both)} also use{'s' if len(both) == 1 else ''} IPv6. The script only looks at IPv4.")
+    if network.nameless:
+        found.append(f'The script left out {listed(network.nameless)}, because there is no line with "hostname".')
+    if network.plan and len(network.devices) > 1:
+        if missing := [name for name in network.plan.devices if name not in network.devices]:
+            found.append(f"The plan also has {listed(missing)}, but there is no config of {'them' if len(missing) > 1 else 'it'}.")
+        if new := [name for name, device in network.devices.items() if not device.plan]:
+            found.append(
+                f"{listed(new)} {'are' if len(new) > 1 else 'is'} not in the plan, so the script doesn't know what is connected there."
+            )
+    return found
+
+
 def summary(network, findings):
     open_ones = [finding for finding in findings if not finding.accepted]
     text = f"{counted(len(network.devices), 'device')}, {counted(len(open_ones), 'problem')}"
@@ -70,11 +99,7 @@ def summary(network, findings):
         text += ": " + ", ".join(f"{n} {s}" for s in SEVERITIES if (n := sum(f.check.severity == s for f in open_ones)))
     looks_safe = sum(finding.looks_safe for finding in open_ones)
     text += "." + (f" {looks_safe} of them look protected, but aren't." if looks_safe > 1 else "")
-    for device in network.devices.values():
-        lost = [line for access_list in device.lists.values() for line in access_list.not_understood]
-        if lost:
-            text += f"\nThe script didn't understand {counted(len(lost), 'rule')} on {device.name} and left them out, such as line {lost[0].number}: {lost[0].text}"
-    return text
+    return "\n".join([text, *gaps(network)])
 
 
 def to_dict(finding):
@@ -151,12 +176,15 @@ def to_html(results, path):
                 "devices": list(network.devices),
                 "findings": [to_dict(finding) for finding in findings],
                 "tunnels": tunnels(network),
+                "gaps": gaps(network),
             }
             for name, (network, findings) in results.items()
         },
         "map": to_map(next(iter(results.values()))[0].plan),
     }
     page = (pathlib.Path(__file__).parent / "report.html").read_text(encoding="utf-8")
+    script = page.partition("<script>")[2].partition("</script>")[0]
+    page = page.replace("HASH", base64.b64encode(hashlib.sha256(script.encode()).digest()).decode(), 1)
     text = json.dumps(data, separators=(",", ":")).replace("<", "\\u003c")  # so that nothing in a config can end the script
     pathlib.Path(path).write_text(page.replace("DATA", text, 1), encoding="utf-8")
 
