@@ -53,11 +53,13 @@ Some repairs have a gap, such as `<key>`, for something that only a person can c
 - **A protection can lock out the wrong people.** In the same run, guests in two offices got no address. Their switch only lets addresses in through cables that it trusts, but two cables were bundled, and Packet Tracer can't trust a bundle. Neither the script nor Batfish had warned me. Now the script has a check for it.
 - **"Blocked" can also mean that nobody is there.** The run also pinged an address in Delhi that no computer had. A test that expects no answer is always happy with that. Now it asks each computer for its real address first.
 - **A repair can break something else.** Trunks shouldn't use VLAN 1, so the script changes that. An earlier version changed only the switch and not the router at the other end, and nobody could manage the switches of two offices any more. Each repair was right when tested alone. It only showed when a test typed in all of them.
+- **An audit only sees what it looks at.** The script reads routers and switches. So nobody noticed that the server in Delhi also had FTP, TFTP and mail switched on, and that FTP let in whoever types `cisco` twice. In Packet Tracer, every new server comes like that. Only administrators could reach it, but nobody needed it. Now it's off.
+- **The auditor needs an audit, too.** A line as common as `username admin password admin` stopped the script. If two switches were both called "Switch", it only checked one of them, and said nothing. This came out when I read my own code like an attacker, and damaged configs at random, thousands of times. Now the tests damage some after every change, and the report says what it has left out.
 - **Weak passwords are normal in labs.** The script also ran on the configs of 530 devices from 23 public Packet Tracer projects. 215 of them have a password, and on 111 of these, it guessed one.
 
 ## How do I know that it's right?
 
-- **In the real program.** On 26 December 2026, the script built the secured network in Packet Tracer 9.2 from nothing. All 102 pings did what the plan says, all 3 tunnels were encrypted, and the audit of the configs that the 11 devices had saved found no open problem.
+- **In the real program.** On 26 December 2026, the script built the secured network in Packet Tracer 9.2 from nothing. All 102 pings did what the plan says, and all 3 tunnels were encrypted. The script and Batfish also looked at the configs that the 11 devices had saved, and found no open problem.
 - **The access lists.** The script calculates what a list allows, for all packets at once. On 1,000 random lists with 7,718 rules, it gives the same 300,000 answers as Batfish, and finds the same 1,533 rules that never do anything.
 - **The whole network.** The script names every one of the 116 forbidden connections that Batfish finds.
 - **What it would miss.** The tests delete each of the 515 lines that protect the secured network, one at a time. The script notices every time.
@@ -77,7 +79,7 @@ Then open `report.html`.
 
 **Your own network.** Save what `show running-config` prints on each device as a text file, all in one folder, and run `python audit.py that-folder --plan none --html report.html`. The script never signs in to a device and sends nothing anywhere.
 
-**The network in Packet Tracer.** `python packet-tracer/make_script.py after` makes a script that adds all devices, types in the configs, tests the network with 102 pings, and looks whether the tunnels encrypt. [docs/packet-tracer.md](docs/packet-tracer.md) shows each step.
+**The network in Packet Tracer.** Open [three-offices.pkt](packet-tracer/three-offices.pkt) with version 9.2 to look around. To build it yourself, `python packet-tracer/make_script.py after` makes a script that adds all devices, types in the configs, tests the network with 102 pings, and looks whether the tunnels encrypt. [docs/packet-tracer.md](docs/packet-tracer.md) shows each step.
 
 **The tests.** Without Batfish, the tests that need it are skipped.
 
@@ -103,13 +105,14 @@ On GitHub, they run after every change. If a change opens a hole in the secured 
 | [engine](engine) | Reads the configs, calculates the access lists and makes the report |
 | [network.toml](network.toml) | The plan: who may reach what, and which cable goes where |
 | [configs](configs) | The configs of both versions |
-| [packet-tracer](packet-tracer) | Builds the network in Packet Tracer |
+| [packet-tracer](packet-tracer) | The finished network, and the script that builds it in Packet Tracer |
 | [tests](tests) | What has to work, and what mustn't |
 
 ## Limits
 
 - The script knows Cisco IOS, as on the routers and switches here. It doesn't know Nexus, ASA firewalls or other brands.
 - It only sees the config. An old version of IOS with a known hole looks fine to it.
+- It only looks at IPv4. If a device also uses IPv6, the report says so.
 - It looks at the lists of one device at a time. If another device on the way drops something, it still reports it.
 - Packet Tracer doesn't know newer encryption, so the VPN uses SHA-1 and Diffie-Hellman group 5. [What real devices should use instead](docs/design.md#what-i-would-do-on-real-devices)
 - Each office has one router and one line to the internet. If one of them breaks, that office is cut off.
