@@ -1,0 +1,68 @@
+# Building the network in Packet Tracer
+
+One script does it all. It adds the 12 routers and switches and the 10 computers, connects them, types about 2,600 commands, waits until the network is up, tests it with 102 pings, and saves the config that each device really has.
+
+## What you need
+
+- [Cisco Packet Tracer](https://www.netacad.com/resources/lab-downloads) 9.2. It's free with an account at Cisco Networking Academy.
+- Python 3.11 or newer.
+
+## Build it
+
+1. Make the script and copy it. The last line puts it on the clipboard.
+
+   ```
+   python packet-tracer\make_script.py after
+   type packet-tracer\build-after.js | clip
+   ```
+
+   `after` is the secured network, and `before` is the weak one. Without Windows, open the file in an editor and copy everything.
+
+2. Open Packet Tracer with an empty file. Choose **Extensions > Scripting > New PT Script Module**.
+3. On the **General** tab, type any name, and tick all the boxes under **Security Privileges**. The script needs them to add devices, type commands and save files.
+4. On the **Script Engine** tab, delete what is in the editor and paste the script.
+5. Click **Debug**. The window that opens shows what the script is doing.
+6. Click **Run File**.
+7. If a message says that DEL-CORE1 and DEL-CORE2 need a power supply, do this for each of them: click on it, open the **Physical** tab, and drag **AC-POWER-SUPPLY** from the list on the left into an empty slot in the picture of the switch. Then click **Run File** again, and the script continues where it stopped.
+8. Leave Packet Tracer alone until it says "Done". This can take ten minutes or more. Most of it is the pings, because one that is blocked has to wait until its time is up.
+9. At the end, it asks where the configs should go. Take the folder that it suggests, `exported\after`. The last message should say "102 of 102 pings did what they should."
+10. Save the network under **File > Save As**. When you close Packet Tracer, it may ask whether to save the script module, too. You don't need it.
+
+You can run the script again at any time. What is already there stays, and the commands are typed once more.
+
+## Check what the devices really have
+
+```
+python audit.py exported\after
+```
+
+This is the same audit as for the files in `configs`, but now of what the devices in Packet Tracer answer to `show running-config`. If it says that a list exists but nothing uses it, see [Packet Tracer's own mistakes](checks.md#packet-tracers-own-mistakes).
+
+## Try it by hand
+
+The passwords are in `packet-tracer\secrets.toml`. The script made them up on your computer, and Git ignores the file.
+
+| Where | What to do | What should happen |
+| --- | --- | --- |
+| DEL-ADMIN, Desktop > Command Prompt | `ssh -l harpreet 10.2.99.11` | You are signed in to a switch in Mumbai. It asked the server in Delhi whether the password is right. |
+| DEL-STAFF, Desktop > Command Prompt | The same command | No answer. Only administrators reach the sign-in. |
+| DEL-STAFF, Desktop > Web Browser | `intranet.corp.internal` | The page of the server in Delhi. It also works from Mumbai and Bengaluru, through the VPN. |
+| MUM-GUEST, Desktop > Web Browser | `10.1.30.10`, then `www.example.com` | The intranet doesn't open. The internet does. |
+| DEL-R1, CLI | `show crypto ipsec sa` | The number after "pkts encaps" grows with every ping to another office. These packets were encrypted. |
+| DEL-CORE1, CLI | `show access-lists` | How often each rule was used. |
+| DEL-STAFF, then DEL-CORE1 | Start `ping -t 198.51.100.10`, and switch DEL-CORE1 off on its Physical tab | A few pings get lost. Then DEL-CORE2 takes over. |
+| A new PC | Connect it to DEL-SW1, port Fa0/1, instead of DEL-STAFF | It gets no address. In `show port-security` on DEL-SW1, the number of violations grows. |
+
+On the CLI of a device, sign in as `harpreet` or `nikhil`, then type `enable` and the `enable-secret` of that device.
+
+## If something goes wrong
+
+- **Nothing happens.** Look at the last line in the debug window. If there is none, the script may not be complete: its last line has to be `next();`.
+- **It complains about privileges, or that access was denied.** A box on the General tab isn't ticked.
+- **"... doesn't know: ..."** A device refused these commands. Every command is in Cisco's list for Packet Tracer 9.2, so check your version under Help > About.
+- **A ping is WRONG.** Run the script again. The VPN and the addresses sometimes need longer than the script waits.
+- **It worked, but not after you opened the file again.** Packet Tracer forgets some settings when it saves, such as the key for the clock on the 2960. Run the script again.
+
+## How it is tested without Packet Tracer
+
+Packet Tracer needs a person who signs in, so GitHub can't run it. The tests do two other things. They run the script in [a stand-in](../tests/fake_packet_tracer.js) that refuses unknown devices, ports and functions. And they look up every command in [Cisco's own list](https://tutorials.ptnetacad.net/help/default/commandReference/2900_universal_security_15.1.html) of what Packet Tracer 9.2 knows, for the right model and the right place. Some commands that Cisco's list leaves out are taken from configs that others have exported from Packet Tracer.
