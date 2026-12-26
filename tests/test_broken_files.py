@@ -57,6 +57,10 @@ def look_at(folder, plan=None):
         ("hostname R1\ninterface Ethernet1/1\n ip address 10.1.1.1/24", "ip address 10.1.1.1/24"),
         (ROUTER + "ip access-list extended A\n permit tcp any any eq 70000", "permit tcp any any eq 70000"),
         (ROUTER + "ip access-list extended A\n permit ip object-group A any", "permit ip object-group A any"),
+        (ROUTER + "ip access-list extended A\n permit ip any any\n evaluate REPLIES", "evaluate REPLIES"),
+        (ROUTER + "ip access-list extended A\n permit ip any any\n 20", "20"),
+        (ROUTER + "access-list 100 dynamic LOCK permit ip any any", "access-list 100 dynamic LOCK permit ip any any"),
+        (ROUTER + "access-list 100", "access-list 100"),
         (SWITCH + "interface range FastEthernet0/1 - 4294967295\n shutdown", "interface range FastEthernet0/1 - 4294967295"),
         (SWITCH + "interface range FastEthernet0/9 - 2\n shutdown", "interface range FastEthernet0/9 - 2"),
         (SWITCH + "interface FastEthernet0/3\n shutdown", "interface FastEthernet0/3"),
@@ -148,6 +152,12 @@ def test_it_says_if_a_config_is_cut_off(tmp_path):
     text = (HERE / "configs" / "after" / "MUM-R1.cfg").read_text(encoding="utf-8")
     (tmp_path / "x.cfg").write_text(text[: len(text) // 2], encoding="utf-8")
     assert 'The config of MUM-R1 stops without "end"' in look_at(tmp_path)[2]
+
+
+def test_it_says_if_a_port_is_missing(tmp_path):
+    text = (HERE / "configs" / "after" / "BLR-SW1.cfg").read_text(encoding="utf-8")
+    (tmp_path / "x.cfg").write_text(re.sub(r"interface range FastEthernet0/23 - 24\n( .*\n)+", "", text), encoding="utf-8")
+    assert "The config of BLR-SW1 doesn't mention Fa0/23-24, but the plan has cables there" in look_at(tmp_path, Plan())[2]
 
 
 def test_it_says_if_it_does_not_know_the_kind_of_device(tmp_path):

@@ -153,6 +153,7 @@ CASES = {
         [
             GUESTS + SERVERS,
             GUESTS + " ip access-group G out\n" + SERVERS + "ip access-list extended G\n deny ip any any",
+            GUESTS + " ip access-group G in\n" + SERVERS + "ip access-list extended G\n remark only the internet",
             GUESTS
             + " ip access-group G in\n"
             + SERVERS
@@ -193,7 +194,12 @@ CASES = {
         ],
     ),
     "missing-list": (
-        ["interface Vlan10\n ip access-group X in", "line vty 0 4\n access-class 10 in"],
+        [
+            "interface Vlan10\n ip access-group X in",
+            "interface Vlan10\n ip access-group X in\nip access-list extended X\n remark for the guests",
+            "line vty 0 4\n access-class 10 in",
+            "line vty 0 4\n access-class 10 in\naccess-list 10 remark administrators",
+        ],
         ["interface Vlan10\n ip access-group 10 in\naccess-list 10 permit any"],
     ),
     "unused-list": (

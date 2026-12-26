@@ -86,7 +86,7 @@ def may_become_trunk(device):
     ports = [
         port
         for port in device.ports
-        if port.is_on and port.lines and port not in device.unused_ports and not port.has("switchport mode (access|trunk)|channel-group")
+        if port.is_on and port.number and port not in device.unused_ports and not port.has("switchport mode (access|trunk)|channel-group")
     ]
     if ports:
         yield Problem(
@@ -183,7 +183,7 @@ def trunk_carries_everything(device):
 
 @check("trunk-ends-differ", "medium", "The two ends of a trunk don't match", attack="T1599", whole_network=True)
 def trunk_ends_differ(network):
-    """If the native VLAN differs, frames change from one VLAN to another on the way. If one end carries a VLAN and the other doesn't, that VLAN silently stops there. If one end of an EtherChannel is `on` and the other uses LACP, the channel doesn't come up, or makes a loop.
+    """If one end is a trunk and the other one a port for a computer, only one VLAN gets across, and it may come out in another VLAN. The same happens if the native VLAN differs. If one end carries a VLAN and the other doesn't, that VLAN silently stops there. If one end of an EtherChannel is `on` and the other uses LACP, the channel doesn't come up, or makes a loop.
 
     **False alarms.** None. The script needs the plan for this, because it says which ports are connected.
     """
@@ -207,6 +207,8 @@ def trunk_ends_differ(network):
                             [trunk],
                         ),
                     )
+            if one and two and trunk in switch.trunks and its_port in router.ports and its_port.has("switchport mode access"):
+                yield switch, Problem(f"{short([trunk])} is a trunk, but {router.name} {short([its_port])} isn't.", [trunk])
         if not (one and two and one in device.trunks and two in other.trunks):
             continue
         for what, read in (("native VLAN", native), ("list of VLANs", carried), ("EtherChannel mode", channel_mode)):

@@ -10,7 +10,7 @@ import re
 import sys
 import textwrap
 
-from checks import CHECKS, SEVERITIES, listed, sentence
+from checks import CHECKS, SEVERITIES, listed, sentence, short
 from engine.passwords import hide
 
 REPO = "https://github.com/Dsagar12345/secure-three-office-network"
@@ -81,6 +81,11 @@ def gaps(network):
             found.append(
                 f"In the file of {device.name}, another device begins in line {device.next_device.number}: "
                 f"{device.next_device.text.split()[1]}. The script left it out. Save each device in a file of its own."
+            )
+        if missing := [port for port in device.interfaces.values() if not port.number and device.other_end(port)]:
+            found.append(
+                f"The config of {device.name} doesn't mention {short(missing)}, but the plan has "
+                f"{'cables' if len(missing) > 1 else 'a cable'} there, so some lines may be missing."
             )
     other = [name for name, device in network.devices.items() if device.has(r"(ASA|PIX) Version|feature \S")]
     if other:

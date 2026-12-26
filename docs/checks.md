@@ -334,7 +334,7 @@ A trunk carries every VLAN unless the config lists them. Whoever takes over the 
 
 **The two ends of a trunk don't match.** Medium, [T1599](https://attack.mitre.org/techniques/T1599/).
 
-If the native VLAN differs, frames change from one VLAN to another on the way. If one end carries a VLAN and the other doesn't, that VLAN silently stops there. If one end of an EtherChannel is `on` and the other uses LACP, the channel doesn't come up, or makes a loop.
+If one end is a trunk and the other one a port for a computer, only one VLAN gets across, and it may come out in another VLAN. The same happens if the native VLAN differs. If one end carries a VLAN and the other doesn't, that VLAN silently stops there. If one end of an EtherChannel is `on` and the other uses LACP, the channel doesn't come up, or makes a loop.
 
 **False alarms.** None. The script needs the plan for this, because it says which ports are connected.
 
@@ -502,9 +502,9 @@ Two switches share the job of the gateway (HSRP), and if one fails, the other ta
 
 ### missing-list
 
-**A list is used, but doesn't exist.** Critical, [T1021](https://attack.mitre.org/techniques/T1021/), CISC-RT-000010.
+**A list is used, but doesn't exist or is empty.** Critical, [T1021](https://attack.mitre.org/techniques/T1021/), CISC-RT-000010.
 
-If an interface or a line uses a list that nobody has written, IOS doesn't complain. It lets everything through. Usually the name has a typing error, or the list was deleted to write it again.
+If an interface or a line uses a list that nobody has written, IOS doesn't complain. It lets everything through. A list without a single rule does the same. Usually the name has a typing error, or the list was deleted to write it again.
 
 **False alarms.** None.
 

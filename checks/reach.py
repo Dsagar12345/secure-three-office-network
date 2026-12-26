@@ -6,6 +6,7 @@ possible packets, instead of looking for certain words in the config.
 
 import difflib
 import functools
+import re
 
 from checks import Problem, check, listed, new_lists, short
 from engine.config import ADDRESS
@@ -96,7 +97,7 @@ def is_used(device, access_list):
         f" {access_list.name} " in f"{line.text} "
         for block in device.lines
         for line in (block, *block.lines)
-        if not line.text.startswith(("ip access-list ", "access-list ", "permit ", "deny "))
+        if not line.text.startswith(("ip access-list ", "access-list ", "permit ", "deny ", "remark "))
     )
 
 
@@ -255,9 +256,9 @@ def second_gateway(network):
                         )
 
 
-@check("missing-list", "critical", "A list is used, but doesn't exist", stig="RT-000010", attack="T1021")
+@check("missing-list", "critical", "A list is used, but doesn't exist or is empty", stig="RT-000010", attack="T1021")
 def missing_list(device):
-    """If an interface or a line uses a list that nobody has written, IOS doesn't complain. It lets everything through. Usually the name has a typing error, or the list was deleted to write it again.
+    """If an interface or a line uses a list that nobody has written, IOS doesn't complain. It lets everything through. A list without a single rule does the same. Usually the name has a typing error, or the list was deleted to write it again.
 
     **False alarms.** None.
     """
@@ -266,7 +267,9 @@ def missing_list(device):
             for pattern in (r"ip access-group (\S+) (?:in|out)", r"access-class (\S+) (?:in|out)"):
                 found = line.find(pattern)
                 if found and found.line is one and found[1] not in device.lists:
-                    near = difflib.get_close_matches(found[1], device.lists, 1)
+                    empty = device.has(rf"(ip access-list \S+|access-list) {re.escape(found[1])}(?!\S)")
+                    why = "has no rules" if empty else "doesn't exist"
+                    near = [] if empty else difflib.get_close_matches(found[1], device.lists, 1)
                     admins = "".join(f"\n permit {network}" for network in new_lists.administrators(device.plan))
                     fix = (
                         f"{line.text}\n {one.text.replace(found[1], near[0])}"
@@ -278,7 +281,7 @@ def missing_list(device):
                         )
                     )
                     yield Problem(
-                        f"`{line.text}` uses the list `{found[1]}`, which doesn't exist, so everything gets through."
+                        f"`{line.text}` uses the list `{found[1]}`, which {why}, so everything gets through."
                         + (f" Is it `{near[0]}`?" if near else ""),
                         [one],
                         fix,

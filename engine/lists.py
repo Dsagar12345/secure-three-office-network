@@ -103,18 +103,19 @@ class AccessList:
 
     def add(self, line, text, standard):
         words = text.split()
-        if words[0].isdigit():  # "10 permit ...", the number is only for sorting
+        if words and words[0].isdigit():  # "10 permit ...", the number is only for sorting
             words = words[1:]
-        if words[0] not in ("permit", "deny"):
+        if words and words[0] in ("remark", "exit"):
             return
         if any(rule.line.text.split()[-len(words) :] == words for rule in self.rules):
             return  # typing a rule twice doesn't make IOS store it twice
         try:
+            permit = {"permit": True, "deny": False}[words[0]]  # "evaluate" and "dynamic" can let packets through, too
             packets = _standard(words[1:]) if standard else _extended(words[1:])
         except (ValueError, IndexError, KeyError):
             self.not_understood.append(line)
             return
-        self.rules.append(Rule(line, words[0] == "permit", ALL & packets))
+        self.rules.append(Rule(line, permit, ALL & packets))
 
     def decide(self):
         """The packets that each rule decides about, after the rules above it: [(rule, packets), ...]"""
@@ -138,18 +139,21 @@ class AccessList:
 
 
 def read_lists(config):
-    """All access lists of a device: {'FROM-GUESTS': AccessList, '1': AccessList, ...}"""
+    """All access lists of a device: {'FROM-GUESTS': AccessList, '1': AccessList, ...}
+
+    A list without rules isn't among them, because IOS treats it as if it weren't there and lets everything through.
+    """
     lists = {}
     for found in config.find_all(r"ip access-list (standard|extended) (\S+)"):
         access_list = lists.setdefault(found[2], AccessList(found[2], found.line))
         for line in found.line.lines:
             access_list.add(line, line.text, found[1] == "standard")
-    for found in config.find_all(r"access-list (\d+) ((?:permit|deny) .+)"):
+    for found in config.find_all(r"access-list (\d+)(?!\S)(.*)"):
         number = int(found[1])
         access_list = lists.setdefault(found[1], AccessList(found[1], found.line))
         access_list.add(found.line, found[2], number < 100 or 1300 <= number < 2000)
     lists.pop("sl_def_acl", None)  # IOS makes this one by itself, for "login block-for"
-    return lists
+    return {name: access_list for name, access_list in lists.items() if access_list.rules or access_list.not_understood}
 
 
 def _standard(words):

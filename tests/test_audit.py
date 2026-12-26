@@ -147,6 +147,12 @@ def change(which, device, old, new):
             " permit gre host 203.0.113.2 host 203.0.113.7\n",
             {("tunnel-in-the-clear", "DEL-R1")},
         ),
+        (  # DEL-SW1 has a trunk there
+            "DEL-CORE1",
+            " switchport trunk native vlan 998\n switchport trunk allowed vlan 10,20,99\n switchport mode trunk\n",
+            " switchport access vlan 10\n switchport mode access\n",
+            {("trunk-ends-differ", "DEL-SW1")},
+        ),
     ],
 )
 def test_one_small_change_is_noticed(device, old, new, expected):
@@ -214,6 +220,31 @@ def test_no_line_can_be_deleted_unnoticed(device, after):
         network = Network([changed if name == device else other for name, other in devices.items()], PLAN)
         if not {(finding.check.name, finding.device.name, finding.text) for finding in audit(network)} - known:
             unnoticed.append(f"{number + 1}: {line}")
+        Network(list(devices.values()), PLAN)  # so that the others know each other again
+    assert unnoticed == []
+
+
+# When nothing is left in one of these, something stops working, but nothing gets weaker. A tunnel without
+# settings sends nothing, and nobody reaches a VLAN without an address.
+HARMLESS_BLOCKS = r"vlan \d+|line con 0|router ospf 1|ip dhcp pool .+|ip access-list standard NAT|interface (Tunnel\d+|Loopback0|Vlan1|Vlan9[89]|Port-channel1)"
+
+
+@pytest.mark.parametrize("device", PLAN.devices)
+def test_no_block_can_be_emptied_unnoticed(device, after):
+    """Deletes everything inside one block of the secured config at a time. An empty list lets everything through, for example."""
+    devices = after[0].devices
+    known = {(finding.check.name, finding.device.name, finding.text) for finding in after[1]}
+    blocks = re.split(r"\n(?! )", devices[device].path.read_text(encoding="utf-8"))
+    unnoticed = []
+    for number, block in enumerate(blocks):
+        name = block.partition("\n")[0]
+        only_carries_others = name == "interface GigabitEthernet0/0" and "no ip address" in block  # it has a part for each VLAN
+        if name == block or only_carries_others or re.fullmatch(HARMLESS_BLOCKS, name):
+            continue
+        changed = Device("\n".join([*blocks[:number], name, *blocks[number + 1 :]]), devices[device].path, PLAN)
+        network = Network([changed if other.name == device else other for other in devices.values()], PLAN)
+        if not {(finding.check.name, finding.device.name, finding.text) for finding in audit(network)} - known:
+            unnoticed.append(name)
         Network(list(devices.values()), PLAN)  # so that the others know each other again
     assert unnoticed == []
 

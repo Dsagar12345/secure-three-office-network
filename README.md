@@ -56,7 +56,7 @@ Some repairs have a gap, such as `<key>`, for something that only a person can c
 - **"Blocked" can also mean that nobody is there.** The run also pinged an address in Delhi that no computer had. A test that expects no answer is always happy with that. Now it asks each computer for its real address first.
 - **A repair can break something else.** Trunks shouldn't use VLAN 1, so the script changes that. An earlier version changed only the switch and not the router at the other end, and nobody could manage the switches of two offices any more. Each repair was right when tested alone. It only showed when a test typed in all of them.
 - **An audit only sees what it looks at.** The script reads routers and switches. So nobody noticed that the server in Delhi also had FTP, TFTP and mail switched on, and that FTP let in whoever types `cisco` twice. In Packet Tracer, every new server comes like that. Only administrators could reach it, but nobody needed it. Now it's off.
-- **The auditor needs an audit, too.** A line as common as `username admin password admin` stopped the script. If two switches were both called "Switch", it only checked one of them, and said nothing. This came out when I read my own code like an attacker, and damaged configs at random, thousands of times. Now the tests damage some after every change, and the report says what it has left out.
+- **The auditor needs an audit, too.** A line as common as `username admin password admin` stopped the script. If two switches were both called "Switch", it only checked one of them, and said nothing. And it believed that an access list without any rules blocks everything, although IOS then lets everything through. This came out when I read my own code like an attacker, and damaged configs at random, thousands of times. Now the tests damage some after every change, and the report says what it has left out.
 - **Weak passwords are normal in labs.** The script also ran on the configs of 533 devices from 23 public Packet Tracer projects. 217 of them have a password, and on 113 of these, it guessed one.
 
 ## How do I know that it's right?
@@ -64,7 +64,7 @@ Some repairs have a gap, such as `<key>`, for something that only a person can c
 - **In the real program.** On 26 December 2026, the script built the secured network in Packet Tracer 9.2 from nothing. All 102 pings did what the plan says, and all 3 tunnels were encrypted. The script and Batfish also looked at the configs that the 11 devices had saved, and found no open problem.
 - **The access lists.** The script calculates what a list allows, for all packets at once. On 1,000 random lists with 7,718 rules, it gives the same 300,000 answers as Batfish, and finds the same 1,533 rules that never do anything.
 - **The whole network.** The script names every one of the 116 forbidden connections that Batfish finds.
-- **What it would miss.** The tests delete each of the 515 lines that protect the secured network, one at a time. The script notices every time.
+- **What it would miss.** The tests delete each of the 515 lines that protect the secured network, one at a time. They also empty whole access lists and ports. The script notices every time.
 - **False alarms.** Of its almost 7,000 findings in the public projects, 100 were picked at random and compared with the config. 99 were right. The wrong one comes from Packet Tracer, which [leaves out a line](docs/checks.md#packet-tracers-own-mistakes) when it prints the config of a layer-3 switch.
 
 ## Run it
