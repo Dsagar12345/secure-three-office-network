@@ -68,7 +68,7 @@ On the CLI of a device, sign in as `harpreet` or `nikhil`, then type `enable` an
 
 ## How it was tested
 
-On 26 December 2026, the script built the secured network in Packet Tracer on Windows 11. 105 of 105 tests did what they should, and the audit of the exported configs found no open problem.
+On 26 December 2026, the script built the secured network in Packet Tracer 9.2.0 on Windows 11. 105 of 105 tests did what they should, and the audit of the exported configs found no open problem.
 
 Packet Tracer needs a person who signs in, so GitHub can't repeat that. The tests there do two other things:
 

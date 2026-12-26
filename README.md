@@ -20,6 +20,8 @@ Delhi, Mumbai and Bengaluru have 11 routers and switches together. Three tunnels
 | Administrators | Everything except the computers of guests. Nobody else reaches the sign-in of a router or switch. |
 | The internet | Nothing |
 
+![The network in Cisco Packet Tracer: three routers, eight switches and the provider, and the computers of staff, guests and the administrator](docs/packet-tracer.png)
+
 Delhi has two core switches, and two cables from each switch to the next. If one of them breaks, everybody can go on working. [docs/design.md](docs/design.md) shows the addresses, which attack each setting stops, and what happens when something breaks.
 
 ## Results
@@ -55,7 +57,7 @@ Some repairs have a gap, such as `<key>`, for something that only a person can c
 
 ## How do I know that it's right?
 
-- **In the real program.** On 26 December 2026, the script built the secured network in Packet Tracer from nothing. All 102 pings did what the plan says, all 3 tunnels were encrypted, and the audit of the configs that the 11 devices had saved found no open problem.
+- **In the real program.** On 26 December 2026, the script built the secured network in Packet Tracer 9.2 from nothing. All 102 pings did what the plan says, all 3 tunnels were encrypted, and the audit of the configs that the 11 devices had saved found no open problem.
 - **The access lists.** The script calculates what a list allows, for all packets at once. On 1,000 random lists with 7,718 rules, it gives the same 300,000 answers as Batfish, and finds the same 1,533 rules that never do anything.
 - **The whole network.** The script names every one of the 116 forbidden connections that Batfish finds.
 - **What it would miss.** The tests delete each of the 515 lines that protect the secured network, one at a time. The script notices every time.
