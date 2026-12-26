@@ -100,8 +100,10 @@ def test_the_server_knows_every_device(build, passwords):
     assert {"10.0.12.2", "10.0.23.1", "10.0.13.2", "10.0.23.2", "10.1.0.1", "10.1.0.5", "10.1.30.2", "10.1.30.3"} <= set(keys)
 
 
-def test_without_power_it_says_what_to_do_and_then_goes_on(build):
-    result = build(power="never", byHand=True, runs=2)
+@pytest.mark.parametrize("blind", [False, True])
+def test_without_power_it_says_what_to_do_and_then_goes_on(build, blind):
+    """Even if it can't see the power supply that somebody has put in."""
+    result = build(power="never", byHand=True, runs=2, blind=blind)
     first, second = result["messages"]
     assert "DEL-CORE1 and DEL-CORE2 need a power supply" in first[1]
     assert second[0] == "Done"

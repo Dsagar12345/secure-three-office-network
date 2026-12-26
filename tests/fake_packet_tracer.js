@@ -25,7 +25,7 @@ const strict = (name, object) => new Proxy(object, {
 
 function makeDevice(type, model) {
     const isIos = type === 0 || type === 1 || type === 16;
-    const me = {name: model + "-" + Object.keys(devices).length, type, model, ports: {}, power: true, modules: [], typed: [], saved: null,
+    const me = {name: model + "-" + Object.keys(devices).length, type, model, ports: {}, power: true, modules: {}, typed: [], saved: null,
         licensed: false, asked: "", mode: "", printed: "", ip: "0.0.0.0", people: [], clients: [], names: {}, dark: model.startsWith("3650")};
     const port = (name) => strict("Port", {
         getLink: () => cables.find((c) => (c[0] === me.name && c[1] === name) || (c[2] === me.name && c[3] === name)) || null,
@@ -34,17 +34,33 @@ function makeDevice(type, model) {
         setDefaultGateway: (ip) => { me.gateway = ip; },
         setDnsServerIp: (ip) => { me.dns = ip; },
     });
-    const root = strict("Module", {
-        getModuleCount: () => 3,
-        getModuleAt: (i) => { if (!me.modules[i]) { throw new Error("invalid vector subscript"); } return strict("Module", {getDescriptor: () => strict("ModuleDescriptor", {getModel: () => me.modules[i]})}); },
-        getSlotCount: () => 3,
-        addModuleAt: (what, i) => { if (settings.power === "module" && i === 2 && me.dark) { me.modules[2] = what; me.dark = false; return true; } return false; },
+    // Packet Tracer keeps modules inside of modules. These are the slots of a 3650, as Packet Tracer
+    // describes them: 18 and 32 are built in, 30 is for optical modules, and 4 is for power supplies.
+    const BUILT_IN = 18;
+    const module = (path, slots) => strict("Module", {
+        getDescriptor: () => strict("ModuleDescriptor", {getModel: () => me.modules[path] || ""}),
+        getSlotCount: () => slots.length,
+        getSlotTypeAt: (i) => (Array.isArray(slots[i]) ? BUILT_IN : slots[i]),
+        getModuleAt: (i) => {
+            const there = path + (path && "/") + i;
+            if (!Array.isArray(slots[i]) && (!me.modules[there] || settings.blind)) { throw new Error("invalid vector subscript"); }
+            return module(there, Array.isArray(slots[i]) ? slots[i] : []);
+        },
+        addModuleAt: (what, i) => settings.power === "module" && addModule(path + (path && "/") + i, slots[i], what),
     });
+    const root = module("", me.dark ? [[], [32, 32], [30, 30, 30, 30, 4, 4]] : [[]]);
+    const addModule = (path, kind, what) => {
+        if (me.power || kind !== 4 || !/^2\/[45]$/.test(path) || me.modules[path]) { return false; }
+        me.modules[path] = what;
+        me.dark = false;
+        return true;
+    };
     me.api = strict("Device", {
         setName: (name) => { delete devices[me.name]; me.name = name; devices[name] = me; },
         getPort: (name) => port(name),
         getRootModule: () => root,
-        addModule: (slot, kind, what) => { if (settings.power === "device" && slot === "1" && kind === 4 && me.dark) { me.modules[1] = what; me.dark = false; return true; } return false; },
+        addModule: (path, kind, what) => settings.power === "device" && addModule(path, kind, what),
+        getPower: () => me.power,
         setPower: (on) => { me.power = on; if (on && me.pending) { me.licensed = true; } },
         skipBoot: () => { if (!isIos) { throw new Error("no boot"); } },
         enterCommand: (line, mode) => ({first: 0, second: "", ...command(me, line, mode)}),
@@ -68,7 +84,7 @@ function makeDevice(type, model) {
 }
 
 function command(me, line, mode) {
-    if (me.dark) { throw new Error("no power"); }
+    if (me.dark || !me.power) { throw new Error("no power"); }
     if (me.asked) { const asked = me.asked; me.asked = ""; if (asked === "license" && line === "yes" && settings.license !== "console") { me.pending = true; } return {}; }
     if (line.startsWith("license boot")) { me.asked = "license"; return {second: "ACCEPT? [yes/no]: "}; }
     if (mode === "enable") { if (line === "write memory") { me.saved = me.typed.slice(); } return {}; }
@@ -137,7 +153,7 @@ function wait(steps) {
 press("Start");
 if (settings.impatient) { wait(40); press("Run File"); }
 wait(Infinity);
-if (settings.byHand) { for (const one of Object.values(devices)) { if (one.dark) { one.dark = false; one.modules[1] = "AC-POWER-SUPPLY"; } } }
+if (settings.byHand) { for (const one of Object.values(devices)) { if (one.dark) { one.dark = false; one.modules["2/5"] = "AC-POWER-SUPPLY"; } } }
 for (let again = 1; again < (settings.runs || 1); again++) { press(settings.button || "Run File"); wait(Infinity); }
 console.log(JSON.stringify({
     devices: Object.values(devices).map(({name, model, typed, saved, ip, dhcp, gateway, dns, people, clients, names, logs}) => ({name, model, typed, saved, ip, dhcp, gateway, dns, people, clients, names, logs})),

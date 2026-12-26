@@ -21,9 +21,9 @@ One script does it all. It adds the 12 routers and switches and the 10 computers
 2. Open Packet Tracer, and save the empty file under a name of your choice (**File > Save As**).
 3. Choose **Extensions > Scripting > Edit File Script Module**. Every file has such a module, and it can start right away. A "New PT Script Module" can't: it has to be exported and added first.
 4. On the **General** tab, scroll all the way down to **Security Privileges** and tick all the boxes. The script needs them to add devices, type commands and save files.
-5. On the **Script Engine** tab, click on `main.js` in the list on the left. If the list is empty, click **+** first. Delete what is in the editor, and paste the script. Its last line is `next();`.
+5. On the **Script Engine** tab, click on `main.js` in the list on the left. If the list is empty, click **+** first. Delete what is in the editor, and paste the script. Its last line is `if (turn > 1) { start(); }`.
 6. Click **Debug**. The window that opens shows what the script is doing. Then click **Start**.
-7. If a message says that DEL-CORE1 and DEL-CORE2 need a power supply, do this for each of them: click on it, open the **Physical** tab, and drag **AC-POWER-SUPPLY** from the list on the left into an empty slot in the picture of the switch. If you can't click on the switches, close the scripting window first. Then click **Run File** in the scripting window, and the script continues where it stopped.
+7. DEL-CORE1 and DEL-CORE2 come without a power supply. The script tries to add one, and shows a message if Packet Tracer doesn't let it. Then do this for each of the two: click on it, open the **Physical** tab, and drag **AC-POWER-SUPPLY** from the list on the left into one of the two empty slots at the back of the switch. If you can't click on the switches, close the scripting window first. Then click **Run File** in the scripting window, and the script continues where it stopped.
 8. Leave Packet Tracer alone until it says "Done". This can take ten minutes or more. Most of it is the pings, because one that is blocked has to wait until its time is up.
 9. At the end, it asks where the configs should go. Take the folder that it suggests, `exported\after`. The last message should say "102 of 102 pings did what they should."
 10. Go back to the **Script Engine** tab, click **Stop**, delete the script from the editor, and save the file. Otherwise the script stays in the file, with all the passwords, and starts again whenever somebody opens it.
@@ -50,7 +50,7 @@ The passwords are in `packet-tracer\secrets.toml`. The script made them up on yo
 | MUM-GUEST, Desktop > Web Browser | `10.1.30.10`, then `www.example.com` | The intranet doesn't open. The internet does. |
 | DEL-R1, CLI | `show crypto ipsec sa` | The number after "pkts encaps" grows with every ping to another office. These packets were encrypted. |
 | DEL-CORE1, CLI | `show access-lists` | How often each rule was used. |
-| DEL-STAFF, then DEL-CORE1 | Start `ping -t 198.51.100.10`, and switch DEL-CORE1 off on its Physical tab | A few pings get lost. Then DEL-CORE2 takes over. |
+| DEL-STAFF, then DEL-CORE1 | Start `ping -t 198.51.100.10`. Then, on the Physical tab of DEL-CORE1, drag all power supplies back to the list | A few pings get lost. Then DEL-CORE2 takes over. |
 | A new PC | Connect it to DEL-SW1, port Fa0/1, instead of DEL-STAFF | It gets no address. In `show port-security` on DEL-SW1, the number of violations grows. |
 
 On the CLI of a device, sign in as `harpreet` or `nikhil`, then type `enable` and the `enable-secret` of that device.

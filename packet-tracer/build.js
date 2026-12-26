@@ -10,12 +10,13 @@ var PLAN = {};
 
 var ROUTER = 0, SWITCH = 1, PC = 8, SERVER = 9, LAYER_3_SWITCH = 16;  // Packet Tracer's numbers
 var STRAIGHT = 8100, CROSS = 8101;
-var POWER_SUPPLY = "AC-POWER-SUPPLY";
+var POWER_SUPPLY = "AC-POWER-SUPPLY", POWER_SLOT = 4;
 
 var net, workspace;
 var problems = [];
 var results = [];
 var turn = (typeof turn === "number" ? turn : 0) + 1;  // counts how often this file has run since "Start"
+var askedForPower = typeof askedForPower === "boolean" && askedForPower;  // "Run File" keeps this, too
 
 function say(text) {
     try { dprint(text + "\n"); } catch (e) { /* only shows in the debug window */ }
@@ -45,32 +46,40 @@ function addDevice(plan) {
     });
 }
 
-function hasPowerSupply(device) {
-    var root = device.getRootModule();
-    for (var i = 0; i < root.getModuleCount(); i++) {
-        try {
-            if (root.getModuleAt(i).getDescriptor().getModel() === POWER_SUPPLY) { return true; }
-        } catch (e) { /* an empty slot */ }
+// Looks through all slots of a device until "found" says yes. Modules can have slots, too: the power
+// supplies of a 3650 belong in the last two slots of its third module, which are "2/4" and "2/5".
+function findSlot(module, path, found) {
+    for (var i = 0; i < module.getSlotCount(); i++) {
+        var inside = null;
+        try { inside = module.getModuleAt(i); } catch (e) { /* an empty slot */ }
+        if (found(module, i, path + i, inside) || (inside && findSlot(inside, path + i + "/", found))) { return true; }
     }
     return false;
 }
 
-// A 3650 comes without a power supply. Which slot it belongs in isn't written down anywhere, so
-// this tries all of them. If none works, people have to drag it in, and the script says how.
+function hasPowerSupply(device) {
+    return findSlot(device.getRootModule(), "", function (module, i, path, inside) {
+        try { return inside.getDescriptor().getModel() === POWER_SUPPLY; } catch (e) { return false; }
+    });
+}
+
+// A 3650 comes without a power supply. If the script can't add one, people have to drag it in.
 function addPowerSupply(plan) {
     var device = net.getDevice(plan.name);
-    if (!device || hasPowerSupply(device)) { return true; }
-    var root = device.getRootModule();
-    for (var i = 0; i < root.getSlotCount(); i++) {
-        try { root.addModuleAt(POWER_SUPPLY, i); } catch (e) { /* the wrong slot */ }
-        if (hasPowerSupply(device)) { break; }
-        try { device.addModule(String(i), 4, POWER_SUPPLY); } catch (e) { /* the wrong slot */ }
-        if (hasPowerSupply(device)) { break; }
+    if (!device) { return true; }
+    if (!hasPowerSupply(device)) {
+        device.setPower(false);  // Packet Tracer only changes modules while the device is off
+        findSlot(device.getRootModule(), "", function (module, i, path) {
+            try {
+                if (Number(module.getSlotTypeAt(i)) !== POWER_SLOT) { return false; }
+                if (!device.addModule(path, POWER_SLOT, POWER_SUPPLY)) { module.addModuleAt(POWER_SUPPLY, i); }
+            } catch (e) { /* the next slot, then */ }
+            return hasPowerSupply(device);
+        });
     }
-    if (!hasPowerSupply(device)) { return false; }
-    device.setPower(true);
+    if (!device.getPower()) { device.setPower(true); }
     device.skipBoot();
-    return true;
+    return hasPowerSupply(device);
 }
 
 function hasCable(plan) {
@@ -248,10 +257,12 @@ function build() {
     then(function () {
         var dark = switches.filter(function (d) { return !addPowerSupply(d); });
         if (!dark.length) { return; }
-        todo = [];  // without power, nothing else makes sense
         var names = dark.map(function (d) { return d.name; }).join(" and ");
+        if (askedForPower) { say("The script sees no power supply in " + names + ", and goes on anyway"); return; }
+        askedForPower = true;
+        todo = [];  // without power, nothing else makes sense
         tell("One step for you", names + " need" + (dark.length === 1 ? "s" : "") + " a power supply.",
-            "For each: click on it, open the Physical tab, and drag " + POWER_SUPPLY + " from the list on the left into an empty slot in the picture of the switch. Then click Run File in the scripting window. The script continues here.");
+            "For each: click on it, open the Physical tab, and drag " + POWER_SUPPLY + " from the list on the left into an empty slot at the back of the switch. After that, or if it already has one, click Run File in the scripting window. The script continues here.");
     });
     if (isNew) { PLAN.notes.forEach(function (n) { then(function () { workspace.addNote(n.x, n.y, 1, n.text); }); }); }
     PLAN.cables.forEach(function (c) { then(function () { addCable(c); }); });
