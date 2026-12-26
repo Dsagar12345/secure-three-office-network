@@ -16,6 +16,7 @@ var net = ipc.network();
 var workspace = ipc.appWindow().getActiveWorkspace().getLogicalWorkspace();
 var problems = [];
 var results = [];
+var turn = (typeof turn === "number" ? turn : 0) + 1;  // counts how often this file has run since "Start"
 
 function say(text) {
     try { dprint(text + "\n"); } catch (e) { /* only shows in the debug window */ }
@@ -220,11 +221,17 @@ function announce(what) {
     then(function () { say(what); });
 }
 
+// Does something after a pause, unless somebody has clicked "Run File" in the meantime.
+function afterPause(pause, action) {
+    var mine = turn;
+    setTimeout(function () { if (mine === turn) { action(); } }, pause);
+}
+
 function next() {
     var step = todo.shift();
     if (!step) { return; }
     attempt("A step failed", step.run);
-    setTimeout(next, step.pause);
+    afterPause(step.pause, next);
 }
 
 // Spanning tree, OSPF and the VPN need a minute or two. The button for that jumps 30 seconds.
@@ -235,7 +242,7 @@ function letTimePass(times) {
 }
 
 function build() {
-    var isNew = !hasCable(PLAN.cables[0]);
+    var isNew = !hasCable(PLAN.cables[0]);  // the names of the offices come right before the first cable
     var switches = PLAN.devices.filter(function (d) { return d.model.indexOf("3650") === 0; });
     announce("1 of 5: adding " + PLAN.devices.length + " routers and switches and " + PLAN.hosts.length + " computers, and connecting them");
     PLAN.devices.concat(PLAN.hosts).forEach(function (d) { then(function () { addDevice(d); }); });
@@ -247,8 +254,8 @@ function build() {
         tell("One step for you", names + " need" + (dark.length === 1 ? "s" : "") + " a power supply.",
             "For each: click on it, open the Physical tab, and drag " + POWER_SUPPLY + " from the list on the left into an empty slot in the picture of the switch. Then click Run File in the scripting window. The script continues here.");
     });
-    PLAN.cables.forEach(function (c) { then(function () { addCable(c); }); });
     if (isNew) { PLAN.notes.forEach(function (n) { then(function () { workspace.addNote(n.x, n.y, 1, n.text); }); }); }
+    PLAN.cables.forEach(function (c) { then(function () { addCable(c); }); });
     announce("2 of 5: accepting the license for the VPN, and restarting the routers");
     PLAN.devices.forEach(function (d) { if (d.vpn) { then(function () { unlockVpn(d); }, 300); } });
     announce("3 of 5: typing in the configs");
@@ -281,7 +288,7 @@ function test(waiting) {
     var started = new Date().getTime();
     (function look() {
         var open = round.filter(function (t) { return answered(t) < 0; });
-        if (open.length && new Date().getTime() - started < 60000) { setTimeout(look, 500); return; }
+        if (open.length && new Date().getTime() - started < 60000) { afterPause(500, look); return; }
         round.forEach(function (t) {
             var works = answered(t) > 0;
             // The first packets are often lost while the VPN comes up, so what should work gets a second try.
@@ -326,8 +333,17 @@ function tell(title, text, details) {
     } catch (e) { /* the debug window has it, too */ }
 }
 
-function main() {}  // Packet Tracer calls this when the module starts. Nothing is left to do.
+// "Start" runs this file and then calls main(). Timers and events only work from then on, so
+// nothing may happen before. "Run File" runs the file again, but doesn't call main().
+function start() {
+    build();
+    next();
+}
+
+function main() {
+    if (turn === 1) { start(); }
+}
+
 function cleanUp() {}
 
-build();
-next();
+if (turn > 1) { start(); }

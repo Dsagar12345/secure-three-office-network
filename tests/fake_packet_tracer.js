@@ -3,7 +3,8 @@
 //
 //     node fake_packet_tracer.js build-after.js '{"power": "never"}'
 //
-// It prints what happened as JSON. As in Packet Tracer, "Start" runs the file and then main().
+// It prints what happened as JSON. As in Packet Tracer, "Start" runs the file and then main(), and
+// "Run File" runs the file again in the same engine. Before main(), timers don't work.
 "use strict";
 const fs = require("fs");
 const vm = require("vm");
@@ -86,7 +87,11 @@ function reaches(me, address) {
     return test.works && (!settings.slow || me.tries[address] > 1) && settings.broken !== test.to;
 }
 
-function setTimeoutFake(action, pause) { timers.push({at: clock + pause, action, order: timers.length}); }
+let engine = null, ready = false;
+function setTimeoutFake(action, pause) {
+    if (!ready) { throw new Error("EVENT_MANAGER is not defined"); }
+    timers.push({at: clock + pause, action, order: timers.length});
+}
 
 const ipc = strict("IPC", {
     network: () => strict("Network", {getDevice: (name) => (devices[name] ? devices[name].api : null)}),
@@ -105,13 +110,19 @@ const ipc = strict("IPC", {
     }),
 });
 
-function run() {
-    const box = vm.createContext({ipc, dprint: (text) => log.push(text), setTimeout: setTimeoutFake, Date: class { getTime() { return clock; } }});
-    vm.runInContext(source, box);
-    plan = box.PLAN;
-    for (const host of plan.hosts) { if (devices[host.name]) { devices[host.name].wire = host.address; } }
-    box.main();
-    while (timers.length) {
+function press(button) {
+    if (button === "Start") {
+        engine = vm.createContext({ipc, dprint: (text) => log.push(text), setTimeout: setTimeoutFake, Date: class { getTime() { return clock; } }});
+        ready = false;
+    }
+    vm.runInContext(source, engine);
+    plan = engine.PLAN;
+    ready = true;
+    if (button === "Start") { engine.main(); }
+}
+
+function wait(steps) {
+    for (; timers.length && steps; steps--) {
         timers.sort((a, b) => a.at - b.at || a.order - b.order);
         const timer = timers.shift();
         clock = Math.max(clock, timer.at);
@@ -120,9 +131,11 @@ function run() {
     }
 }
 
-run();
+press("Start");
+if (settings.impatient) { wait(40); press("Run File"); }
+wait(Infinity);
 if (settings.byHand) { for (const one of Object.values(devices)) { if (one.dark) { one.dark = false; one.modules[1] = "AC-POWER-SUPPLY"; } } }
-for (let again = 1; again < (settings.runs || 1); again++) { run(); }
+for (let again = 1; again < (settings.runs || 1); again++) { press(settings.button || "Run File"); wait(Infinity); }
 console.log(JSON.stringify({
     devices: Object.values(devices).map(({name, model, typed, saved, ip, dhcp, gateway, dns, people, clients, names, logs}) => ({name, model, typed, saved, ip, dhcp, gateway, dns, people, clients, names, logs})),
     cables, notes, messages, files, log, minutes: clock / 60000,

@@ -108,7 +108,10 @@ def test_without_power_it_says_what_to_do_and_then_goes_on(build):
     assert len(result["devices"]) == 22 and len(result["cables"]) * 2 == len(PLAN.other_end)
 
 
-@pytest.mark.parametrize("settings", [{"power": "device"}, {"license": "console"}, {"slow": True}, {"runs": 2}])
+@pytest.mark.parametrize(
+    "settings",
+    [{"power": "device"}, {"license": "console"}, {"slow": True}, {"runs": 2}, {"runs": 2, "button": "Start"}, {"impatient": True}],
+)
 def test_it_finds_another_way(build, settings):
     result = build(**settings)
     assert [message[0] for message in result["messages"]] == ["Done"] * settings.get("runs", 1)
