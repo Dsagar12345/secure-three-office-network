@@ -4,7 +4,7 @@
 
 A company network for three offices in Cisco Packet Tracer, and a Python script that finds weak settings in its routers and switches. The network comes in two versions: set up in a hurry, with the mistakes that real networks have, and secured. The script reads the configs, compares the devices with each other, and writes the commands that repair what it finds.
 
-[![The report about the weak network: 309 problems on 11 devices, a map of the three offices, and one VPN tunnel that is not encrypted](docs/report.png)](https://dsagar12345.github.io/secure-three-office-network/)
+[![The report about the weak network: 306 problems on 11 devices, a map of the three offices, and one VPN tunnel that is not encrypted](docs/report.png)](https://dsagar12345.github.io/secure-three-office-network/)
 
 [Open the report](https://dsagar12345.github.io/secure-three-office-network/) to click through both versions.
 
@@ -27,7 +27,7 @@ Delhi has two core switches, and two cables from each switch to the next. If one
 <!-- results -->
 | | Set up in a hurry | Secured |
 | --- | ---: | ---: |
-| Problems that the script finds | 309 | 0 |
+| Problems that the script finds | 306 | 0 |
 | Critical ones | 23 | 0 |
 | Protections that are there, but do nothing | 35 | 0 |
 | Tunnels that are encrypted | 2 of 3 | 3 of 3 |
@@ -41,21 +41,24 @@ For every problem, the report explains the danger, shows the line, and writes th
 
 ![Guests in Bengaluru can reach the company, because their access list is on the way out. Below are the commands that repair it](docs/repair.png)
 
-Some repairs have a gap, such as `<key>`, for something that only a person can choose. A test fills these in and types all 312 repairs into the weak network. Afterwards, 16 of its 309 problems are left, because they need a decision, such as a new password for each device. And Batfish finds that the network does exactly what the secured one does.
+Some repairs have a gap, such as `<key>`, for something that only a person can choose. A test fills these in and types all 312 repairs into the weak network. Afterwards, 16 of its 306 problems are left, because they need a decision, such as a new password for each device. And Batfish finds that the network does exactly what the secured one does.
 
 ## What I found
 
 - **Half a protection looks like a whole one.** 35 problems in the weak network are settings that somebody typed in, but that do nothing. Guests have an access list, but it is on the way out instead of in. The list for the internet has a typo in its name, so the router lets everything through. DHCP snooping is on, but for no VLAN. Whoever only looks whether the setting is there finds it, and moves on.
 - **The spare can hide a hole.** In Delhi, two switches share the job of the gateway, and only the first one has a list for guests. As long as it works, nobody notices. When it fails, guests reach the server.
-- **A VPN that works isn't always encrypted.** Mumbai and Bengaluru reach each other without any trouble. But nobody has added that tunnel to the encryption, so everything in it crosses the internet in plain text. A ping doesn't show that.
+- **A VPN that works isn't always encrypted.** In the weak network, Mumbai and Bengaluru reach each other without any trouble. But nobody has added that tunnel to the encryption, so everything in it crosses the internet in plain text. Then the same happened to me. In the first run in Packet Tracer, the routers refused the license for encryption, and all three offices still reached each other. Every ping looked fine. The script found it in the configs that the routers had saved.
+- **A protection can lock out the wrong people.** In the same run, guests in two offices got no address. Their switch only lets addresses in through cables that it trusts, but two cables were bundled, and Packet Tracer can't trust a bundle. Neither the script nor Batfish had warned me. Now the script has a check for it.
+- **"Blocked" can also mean that nobody is there.** The run also pinged an address in Delhi that no computer had. A test that expects no answer is always happy with that. Now it asks each computer for its real address first.
 - **A repair can break something else.** Trunks shouldn't use VLAN 1, so the script changes that. An earlier version changed only the switch and not the router at the other end, and nobody could manage the switches of two offices any more. Each repair was right when tested alone. It only showed when a test typed in all of them.
 - **Weak passwords are normal in labs.** The script also ran on the configs of 530 devices from 23 public Packet Tracer projects. 215 of them have a password, and on 111 of these, it guessed one.
 
 ## How do I know that it's right?
 
+- **In the real program.** On 26 December 2026, the script built the secured network in Packet Tracer from nothing. All 102 pings did what the plan says, all 3 tunnels were encrypted, and the audit of the configs that the 11 devices had saved found no open problem.
 - **The access lists.** The script calculates what a list allows, for all packets at once. On 1,000 random lists with 7,718 rules, it gives the same 300,000 answers as Batfish, and finds the same 1,533 rules that never do anything.
 - **The whole network.** The script names every one of the 116 forbidden connections that Batfish finds.
-- **What it would miss.** The tests delete each of the 518 lines that protect the secured network, one at a time. The script notices every time.
+- **What it would miss.** The tests delete each of the 515 lines that protect the secured network, one at a time. The script notices every time.
 - **False alarms.** Of its 6,968 findings in the public projects, 100 were picked at random and compared with the config. 99 were right. The wrong one comes from Packet Tracer, which [leaves out a line](docs/checks.md#packet-tracers-own-mistakes) when it prints the config of a layer-3 switch.
 
 ## Run it
@@ -72,7 +75,7 @@ Then open `report.html`.
 
 **Your own network.** Save what `show running-config` prints on each device as a text file, all in one folder, and run `python audit.py that-folder --plan none --html report.html`. The script never signs in to a device and sends nothing anywhere.
 
-**The network in Packet Tracer.** `python packet-tracer/make_script.py after` makes a script that adds all devices, types in the configs and tests the network with pings. [docs/packet-tracer.md](docs/packet-tracer.md) shows each step.
+**The network in Packet Tracer.** `python packet-tracer/make_script.py after` makes a script that adds all devices, types in the configs, tests the network with 102 pings, and looks whether the tunnels encrypt. [docs/packet-tracer.md](docs/packet-tracer.md) shows each step.
 
 **The tests.** Without Batfish, the tests that need it are skipped.
 
@@ -94,7 +97,7 @@ On GitHub, they run after every change. If a change opens a hole in the secured 
 | | |
 | --- | --- |
 | [audit.py](audit.py) | The script |
-| [checks](checks) | Its 63 checks. [docs/checks.md](docs/checks.md) explains each one, and says what can fool it. |
+| [checks](checks) | Its 64 checks. [docs/checks.md](docs/checks.md) explains each one, and says what can fool it. |
 | [engine](engine) | Reads the configs, calculates the access lists and makes the report |
 | [network.toml](network.toml) | The plan: who may reach what, and which cable goes where |
 | [configs](configs) | The configs of both versions |

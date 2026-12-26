@@ -50,7 +50,7 @@ def test_every_exception_is_still_needed(after):
     unused = set()
     for exception in program.read_exceptions(HERE / "exceptions.toml"):
         found = {finding.device.name for finding in findings if finding.check.name == exception["check"]}
-        if exception["devices"] == ["*"]:  # "old-hash" only shows in configs that come out of Packet Tracer
+        if exception["devices"] == ["*"]:  # these only show in configs that come out of Packet Tracer
             continue
         unused |= {f"{exception['check']} on {device}" for device in set(exception["devices"]) - found}
     program.accept(findings, HERE / "exceptions.toml")
@@ -108,6 +108,7 @@ def test_the_weak_network_has_almost_every_problem(before):
         "trunk-ends-differ",
         "loop-guard",
         "may-become-root",
+        "untrusted-bundle",
         "old-hash",
     }
 
@@ -130,6 +131,12 @@ def change(which, device, old, new):
     [
         ("DEL-SW1", "native vlan 998", "native vlan 1", {("native-vlan", "DEL-SW1"), ("trunk-ends-differ", "DEL-CORE1")}),
         ("BLR-SW1", " priority 4096", " priority 32768", {("spanning-tree-root", "BLR-SW1")}),
+        (  # as it was in the first real run, when the guests got no address
+            "MUM-SW2",
+            " description To MUM-SW1\n",
+            " description To MUM-SW1\n channel-group 1 mode active\n",
+            {("untrusted-bundle", "MUM-SW2"), ("trunk-ends-differ", "MUM-SW1")},
+        ),
         ("MUM-SW1", " spanning-tree guard root\n", "", {("may-become-root", "MUM-SW1")}),
         ("DEL-CORE2", " deny ip any 10.0.0.0 0.255.255.255\n", "", {("more-than-planned", "DEL-CORE2"), ("second-gateway", "DEL-CORE2")}),
         ("MUM-R1", "permit ip 10.2.20.0 0.0.0.255 any", "permit ip any any", {("fake-source", "MUM-R1"), ("dead-rule", "MUM-R1")}),

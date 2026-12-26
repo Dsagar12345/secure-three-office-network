@@ -344,6 +344,16 @@ With `mode on`, a switch uses the cables as one without asking the other end. If
 
 **False alarms.** None.
 
+### untrusted-bundle
+
+**Computers behind bundled cables are cut off.** Medium.
+
+DHCP snooping and ARP inspection only accept answers from ports that are trusted. If cables are bundled (EtherChannel), the switch asks whether the bundle is trusted, and not its cables. If only the cables are, the computers behind them get no address. Then somebody switches the whole protection off, because "it breaks the network".
+
+Packet Tracer doesn't have these commands for a bundle. There, leave the cables separate, and spanning tree keeps one of them in reserve.
+
+**False alarms.** If all computers behind the bundle have addresses that were typed in by hand, DHCP snooping doesn't matter to them.
+
 ### vlan-1
 
 **The default VLAN is in use.** Medium, [T1599](https://attack.mitre.org/techniques/T1599/), CISC-L2-000220.

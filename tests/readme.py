@@ -7,7 +7,7 @@ README = (pathlib.Path(__file__).parent.parent / "README.md").read_text(encoding
 
 
 def row(name):
-    """The numbers for both networks in a row of the results, such as ('309', '0')."""
+    """The numbers for both networks in a row of the results, such as ('306', '0')."""
     return re.search(rf"^\| {re.escape(name)} \| (.+?) \| (.+?) \|$", README, re.M).groups()
 
 

@@ -16,8 +16,17 @@ def by_channel(ports):
 
 
 def to_switches(device, *commands):
-    """The commands for the ports that lead to other switches and to the router."""
-    return on_ports(device.trunks, *commands) if device.trunks else "\n ".join(["interface <port to the router>", *commands])
+    """The commands for the ports that lead to other switches and to the router. Bundled cables count as one port."""
+    single = [port for port in device.trunks if not port.has("channel-group")]
+    parts = [on_ports(single, *commands)] if single else []
+    parts += [on_bundle(number, *commands) for number, _ in by_channel([port for port in device.trunks if port not in single])]
+    return "\n".join(parts) or "\n ".join(["interface <port to the router>", *commands])
+
+
+def on_bundle(number, *commands):
+    """The commands for bundled cables."""
+    hint = f"! Packet Tracer doesn't know this for a bundle. There, type it on the ports, after: no channel-group {number}"
+    return "\n ".join([f"{hint}\ninterface Port-channel{number}", *commands])
 
 
 def snooping(device, vlans):
@@ -225,6 +234,27 @@ def etherchannel(device):
             ports,
             "\n".join(on_ports(some, f"channel-group {number} mode active") for number, some in by_channel(ports)),
         )
+
+
+@check("untrusted-bundle", "medium", "Computers behind bundled cables are cut off")
+def untrusted_bundle(device):
+    """DHCP snooping and ARP inspection only accept answers from ports that are trusted. If cables are bundled (EtherChannel), the switch asks whether the bundle is trusted, and not its cables. If only the cables are, the computers behind them get no address. Then somebody switches the whole protection off, because "it breaks the network".
+
+    Packet Tracer doesn't have these commands for a bundle. There, leave the cables separate, and spanning tree keeps one of them in reserve.
+
+    **False alarms.** If all computers behind the bundle have addresses that were typed in by hand, DHCP snooping doesn't matter to them.
+    """
+    for number, ports in by_channel([port for port in device.ports if port.is_on and port.has("channel-group")]):
+        bundle, missing = device.interfaces.get(f"Port-channel{number}"), []
+        for protection, command in (("ip dhcp snooping$", "ip dhcp snooping trust"), ("ip arp inspection vlan", "ip arp inspection trust")):
+            if device.has(protection) and any(port.has(command) for port in ports) and not (bundle and bundle.has(command)):
+                missing.append(command)
+        if missing:
+            yield Problem(
+                f"{short(ports)} are trusted, but Port-channel{number} isn't.",
+                [port.find(missing[0]).line for port in ports if port.has(missing[0])],
+                on_bundle(number, *missing),
+            )
 
 
 @check("vlan-1", "medium", "The default VLAN is in use", stig="L2-000220", attack="T1599")

@@ -14,6 +14,7 @@ ADMINS = "ip access-list standard ADMINS\n permit 10.0.99.0 0.0.0.255"
 ROUTER = f"hostname R1\nusername a secret 9 x\nip ssh version 2\n{ADMINS}\n{VTY}"
 PORT = "interface FastEthernet0/1\n switchport access vlan 10\n switchport mode access\n"
 TRUNK = "interface GigabitEthernet0/1\n switchport mode trunk\n"
+BUNDLE = TRUNK + " channel-group 1 mode active\n"
 OUTSIDE = "interface GigabitEthernet0/2\n ip address 203.0.113.2 255.255.255.252\n ip nat outside\n"
 GUESTS = "interface GigabitEthernet0/0.20\n description Guests\n encapsulation dot1Q 20\n ip address 10.0.20.1 255.255.255.0\n"
 SERVERS = "interface GigabitEthernet0/0.30\n encapsulation dot1Q 30\n ip address 10.0.30.1 255.255.255.0\n"
@@ -108,6 +109,17 @@ CASES = {
     "native-vlan": ([TRUNK, PORT + TRUNK + " switchport trunk native vlan 10"], [TRUNK + " switchport trunk native vlan 998"]),
     "trunk-carries-everything": ([TRUNK], [TRUNK + " switchport trunk allowed vlan 10,20"]),
     "etherchannel": ([TRUNK + " channel-group 1 mode on"], [TRUNK + " channel-group 1 mode active"]),
+    "untrusted-bundle": (
+        [
+            BUNDLE + " ip dhcp snooping trust\nip dhcp snooping",
+            BUNDLE + " ip arp inspection trust\nip arp inspection vlan 10\ninterface Port-channel1\n ip dhcp snooping trust",
+        ],
+        [
+            BUNDLE + " ip dhcp snooping trust\nip dhcp snooping\ninterface Port-channel1\n ip dhcp snooping trust",
+            BUNDLE + " ip dhcp snooping trust",
+            TRUNK + " ip dhcp snooping trust\nip dhcp snooping",
+        ],
+    ),
     "vlan-1": (
         ["interface FastEthernet0/1\n switchport mode access", TRUNK + "interface Vlan1\n ip address 10.0.0.2 255.255.255.0"],
         [PORT + "interface Vlan1\n no ip address\n shutdown"],
